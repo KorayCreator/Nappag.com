@@ -4477,7 +4477,379 @@ render = function (soft) {
       { type: "button", id: "playBtn", class: "btn pri", style: "margin:0 6px 0 0", on: { click: openPlay3D } },
       "🎮 Oyna"
     );
-    navEl.insertBefore(playBtn, navEl.lastElementChild);
+   // ============================================================
+// NAPPAG PROFİL BANNER SİSTEMİ
+// ============================================================
+
+(function injectProfileBannerStyles() {
+  const style = document.createElement("style");
+
+  style.textContent = `
+    .profile-banner {
+      width: 100%;
+      height: 210px;
+      position: relative;
+      overflow: hidden;
+      margin: 0 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: linear-gradient(
+        135deg,
+        #B91C1C,
+        #7F1D1D,
+        #17181C
+      );
+    }
+
+    .profile-banner-image {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .profile-banner-default {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255,255,255,.85);
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: 5px;
+    }
+
+    .profile-banner-controls {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 5;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .profile-banner-btn {
+      background: rgba(0,0,0,.65);
+      color: #FFFFFF;
+      border: 1px solid rgba(255,255,255,.4);
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .profile-banner-btn:hover {
+      background: rgba(0,0,0,.9);
+    }
+
+    .profile-banner-btn:disabled {
+      opacity: .5;
+      cursor: wait;
+    }
+
+    @media (max-width: 640px) {
+      .profile-banner {
+        height: 145px;
+      }
+
+      .profile-banner-default {
+        font-size: 23px;
+        letter-spacing: 3px;
+      }
+
+      .profile-banner-btn {
+        font-size: 11px;
+        padding: 6px 9px;
+      }
+    }
+  `;
+
+  document.head.appendChild(style);
+})();
+
+// ============================================================
+// BANNER GÖRSELİNİ SIKIŞTIRMA
+// ============================================================
+
+async function compressProfileBanner(file) {
+
+  if (!file || !file.type.startsWith("image/")) {
+    throw new Error("invalid_image");
+  }
+
+  const sizes = [1200, 1000, 800, 600];
+
+  for (const size of sizes) {
+
+    const result = await shrink(
+      file,
+      size,
+      false,
+      0.75
+    );
+
+    if (result.length <= 400000) {
+      return result;
+    }
+  }
+
+  throw new Error("banner_too_large");
+}
+
+// ============================================================
+// BANNER OLUŞTURMA
+// ============================================================
+
+function createProfileBanner(uid) {
+
+  const profile = U[uid] || {};
+
+  const isOwner = S.u && S.u.uid === uid;
+
+  const banner = h("div", {
+    class: "profile-banner",
+    role: "region",
+    "aria-label": "Profil kapak fotoğrafı"
+  });
+
+  // Kullanıcının mevcut banneri
+
+  if (
+    typeof profile.banner === "string" &&
+    profile.banner.startsWith("data:image/jpeg;base64,")
+  ) {
+
+    banner.append(
+      h("img", {
+        class: "profile-banner-image",
+        src: profile.banner,
+        alt: uname(uid) + " profil banneri"
+      })
+    );
+
+  } else {
+
+    banner.append(
+      h("div", {
+        class: "profile-banner-default"
+      }, "NAPPAG")
+    );
+
+  }
+
+  // Başka kullanıcıların banneri düzenlemesini engelle
+
+  if (!isOwner) {
+    return banner;
+  }
+
+  // ==========================================================
+  // GÖRSEL YÜKLEME
+  // ==========================================================
+
+  const fileInput = h("input", {
+    type: "file",
+    accept: "image/*",
+    style: "display:none"
+  });
+
+  const uploadBtn = h("button", {
+    type: "button",
+    class: "profile-banner-btn",
+
+    on: {
+      click: () => fileInput.click()
+    }
+
+  }, profile.banner ? "📷 Banneri Değiştir" : "📷 Banner Ekle");
+
+  // ==========================================================
+  // BANNER KALDIRMA
+  // ==========================================================
+
+  const removeBtn = h("button", {
+    type: "button",
+    class: "profile-banner-btn",
+
+    on: {
+
+      click: async () => {
+
+        if (!S.u || S.u.uid !== uid) return;
+
+        if (!confirm("Profil bannerin kaldırılsın mı?")) {
+          return;
+        }
+
+        uploadBtn.disabled = true;
+        removeBtn.disabled = true;
+
+        try {
+
+          await updateDoc(
+            doc(db, "users", uid),
+            {
+              banner: null,
+              bannerUpdatedAt: Date.now()
+            }
+          );
+
+          if (U[uid]) {
+            U[uid].banner = null;
+          }
+
+          showToast("Profil banneri kaldırıldı.");
+
+          if (S.u && S.view === "profile") {
+            render(true);
+          }
+
+        } catch (error) {
+
+          showToast(E(error));
+
+        } finally {
+
+          uploadBtn.disabled = false;
+          removeBtn.disabled = false;
+
+        }
+      }
+    }
+
+  }, "🗑 Kaldır");
+
+  // ==========================================================
+  // FIREBASE BANNER KAYDETME
+  // ==========================================================
+
+  fileInput.addEventListener("change", async () => {
+
+    if (!S.u || S.u.uid !== uid) return;
+
+    const file = fileInput.files[0];
+
+    if (!file) return;
+
+    uploadBtn.disabled = true;
+    removeBtn.disabled = true;
+
+    uploadBtn.textContent = "Yükleniyor…";
+
+    try {
+
+      const imageData = await compressProfileBanner(file);
+
+      if (!S.u || S.u.uid !== uid) return;
+
+      await updateDoc(
+        doc(db, "users", uid),
+        {
+          banner: imageData,
+          bannerUpdatedAt: Date.now()
+        }
+      );
+
+      if (U[uid]) {
+        U[uid].banner = imageData;
+      }
+
+      showToast("Profil bannerin güncellendi!");
+
+      if (S.u && S.view === "profile") {
+        render(true);
+      }
+
+    } catch (error) {
+
+      if (error.message === "banner_too_large") {
+
+        showToast("Görsel çok büyük. Başka bir görsel seç.");
+
+      } else if (error.message === "invalid_image") {
+
+        showToast("Geçerli bir görsel dosyası seç.");
+
+      } else {
+
+        showToast(E(error));
+
+      }
+
+    } finally {
+
+      fileInput.value = "";
+      uploadBtn.disabled = false;
+      removeBtn.disabled = false;
+      uploadBtn.textContent = "📷 Banneri Değiştir";
+
+    }
+  });
+
+  const controls = h(
+    "div",
+    {
+      class: "profile-banner-controls"
+    },
+    uploadBtn,
+    profile.banner ? removeBtn : null
+  );
+
+  banner.append(
+    fileInput,
+    controls
+  );
+
+  return banner;
+}
+
+// ============================================================
+// MEVCUT PROFİL SİSTEMİNE ENTEGRASYON
+// ============================================================
+
+const _origProfileViewForBanner = profileView;
+
+profileView = function (main) {
+
+  _origProfileViewForBanner(main);
+
+  const uid = S.arg || (S.u && S.u.uid);
+
+  if (!uid || !U[uid]) return;
+
+  const profileCard = main.querySelector(".card.w");
+
+  if (!profileCard) return;
+
+  if (profileCard.querySelector(".profile-banner")) {
+    return;
+  }
+
+  const profileBanner = createProfileBanner(uid);
+
+  const heading = profileCard.querySelector("h2");
+
+  if (heading) {
+
+    heading.insertAdjacentElement(
+      "afterend",
+      profileBanner
+    );
+
+  } else {
+
+    profileCard.prepend(profileBanner);
+
+  }
+};
+
+// ============================================================
+// NAPPAG PROFİL BANNER SİSTEMİ SONU
+// ============================================================ navEl.insertBefore(playBtn, navEl.lastElementChild);
   }
 };
 })().catch(function (e) {
