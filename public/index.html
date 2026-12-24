@@ -762,10 +762,14 @@ function isAdminUid(uid) {
   if (!uid) return false;
   const u = U[uid];
   if (!u) return false;
-  return u.role === "admin" || u.isAdmin === true || String(u.lower || u.name || "").toLowerCase() === "nappag";
+  return isNappagAccount(uid) || hasApprovedAdminRole(u);
 }
 
-const isCurrentAdmin = () => !!(S.u && isAdminUid(S.u.uid));
+function hasApprovedAdminRole(u) {
+  return !!u && u.role === "admin" && u.isAdmin === true && u.adminApproved === true;
+}
+
+const isCurrentAdmin = () => !!(S.u && (isNappagAccount(S.u.uid) || (U[S.u.uid]?.banned !== true && hasApprovedAdminRole(U[S.u.uid]))));
 
 // ---------- mesaj bildirimi (okunmamış rozeti, uygulama içi uyarı, tarayıcı bildirimi)
 let DMM = {}, dmFirst = true;
@@ -1560,6 +1564,7 @@ async function saveProfile(u, name, av) {
     bio: "",
     role: isDefaultAdmin ? "admin" : "user",
     isAdmin: isDefaultAdmin,
+    adminApproved: isDefaultAdmin,
     banned: false,
     naTokens: 0,
     ownedItems: [],
@@ -1657,7 +1662,7 @@ async function route(u, msg) {
   }
 
   const prof = s.data() || {};
-  if (prof.banned === true && prof.role !== "admin" && prof.lower !== "nappag") {
+  if (prof.banned === true && String(prof.lower || prof.name || "").toLowerCase() !== "nappag") {
     mountRaw(
       logo(),
       h(
@@ -1669,10 +1674,6 @@ async function route(u, msg) {
       )
     );
     return;
-  }
-
-  if ((prof.lower === "nappag" || prof.name === "nappag") && prof.role !== "admin") {
-    updateDoc(doc(db, "users", u.uid), { role: "admin", isAdmin: true }).catch(() => {});
   }
 
   if (!gsubs.length) {
@@ -3009,7 +3010,7 @@ function adminView(main) {
                   }
                 }
               }, "Basılanları Temizle"),
-              !isPrimaryNappag
+              isNappagAccount(S.u.uid) && !isPrimaryNappag
                 ? h("button", {
                   type: "button",
                   class: "btn",
@@ -3019,7 +3020,8 @@ function adminView(main) {
                       try {
                         await updateDoc(doc(db, "users", uid), {
                           role: adm ? "user" : "admin",
-                          isAdmin: !adm
+                          isAdmin: !adm,
+                          adminApproved: !adm
                         });
                         msg.className = "msg ok";
                         msg.textContent = (prof.name || uid) + (adm ? " admin yetkisi alındı." : " admin yapıldı.");
