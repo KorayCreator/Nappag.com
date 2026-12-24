@@ -433,7 +433,8 @@ textarea{min-height:92px;resize:vertical}
   function show(t){
     var a=document.getElementById("app");
     if(a && /Yükleniyor/.test(a.textContent||"")){
-      a.innerHTML='<div style="max-width:460px;margin:60px auto;padding:0 16px;text-align:center;font:15px/1.6 sans-serif"><p><b>Site yüklenemedi.</b> (sürüm 5)</p><p>'+t+'</p><p><a href="javascript:location.reload()">Yeniden dene</a></p></div>';
+      a.innerHTML='<div style="max-width:460px;margin:60px auto;padding:0 16px;text-align:center;font:15px/1.6 sans-serif"><p><b>Site yüklenemedi.</b> (sürüm 5)</p><p class="load-error-detail"></p><p><a href="/">Yeniden dene</a></p></div>';
+      a.querySelector('.load-error-detail').textContent = String(t);
     }
   }
   window.addEventListener("error",function(e){ show("Hata: "+(e&&e.message?e.message:"bilinmiyor")); });
@@ -4856,7 +4857,8 @@ profileView = function (main) {
   var a = document.getElementById("app");
   window.__nap.err = String((e && e.message) || e);
   if (a && /Yükleniyor/.test(a.textContent || "")) {
-    a.innerHTML = '<div style="max-width:460px;margin:60px auto;padding:0 16px;text-align:center;font:15px/1.6 sans-serif"><p><b>Site yüklenemedi.</b> (sürüm 5)</p><p>' + window.__nap.err + '</p><p><a href="javascript:location.reload()">Yeniden dene</a></p></div>';
+    a.innerHTML = '<div style="max-width:460px;margin:60px auto;padding:0 16px;text-align:center;font:15px/1.6 sans-serif"><p><b>Site yüklenemedi.</b> (sürüm 5)</p><p class="load-error-detail"></p><p><a href="/">Yeniden dene</a></p></div>';
+    a.querySelector('.load-error-detail').textContent = String(window.__nap.err);
   }
 });
 </script>
