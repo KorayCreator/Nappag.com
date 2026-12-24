@@ -1,0 +1,28 @@
+name: NAPPAG code security scan
+on:
+  push:
+    branches: [firebase-live]
+    paths:
+      - 'public/**'
+      - '.github/workflows/security-codeql.yml'
+  pull_request:
+    branches: [firebase-live]
+    paths:
+      - 'public/**'
+      - '.github/workflows/security-codeql.yml'
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
