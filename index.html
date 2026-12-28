@@ -522,6 +522,7 @@ const app = document.getElementById("app");
 
 const S = { u: null, view: "feed", arg: null, subArg: null, board: "n", subs: [], busy: false, peer: null, q: "" };
 let U = {}, F = {}, C = {}, gsubs = [], vidObserver = null, shortsPlaylist = [], shortsCleanup = null;
+let adminRefreshLocal = null;
 let deferredInstallPrompt = null, canInstallPwa = false, iosBannerDismissed = false;
 let shopCat = "all", shopSearch = "", shopPreviewItem = null;
 const BOARDS = [["n", "General"], ["g", "Images"], ["m", "Music"], ["o", "Games"]];
@@ -1714,19 +1715,23 @@ async function route(u, msg) {
         const sv = document.getElementById("sideNaTokenVal");
         if (sv) sv.textContent = getNaTokens(S.u.uid) + " NaToken";
       }
-      if (S.u && (S.view === "members" || S.view === "profile" || S.view === "communities" || S.view === "community" || S.view === "admin" || S.view === "shop")) render(true);
+      if (S.u && S.view === "admin" && adminRefreshLocal) {
+        adminRefreshLocal("users");
+      } else if (S.u && (S.view === "members" || S.view === "profile" || S.view === "communities" || S.view === "community" || S.view === "admin" || S.view === "shop")) render(true);
     }, () => {}));
 
     gsubs.push(onSnapshot(query(collection(db, "follows"), limit(3000)), q => {
       F = {};
       q.docs.forEach(d => { F[d.id] = d.data(); });
-      if (S.u && (S.view === "profile" || S.view === "admin")) render(true);
+      if (S.u && S.view === "admin" && adminRefreshLocal) adminRefreshLocal("follows");
+      else if (S.u && (S.view === "profile" || S.view === "admin")) render(true);
     }, () => {}));
 
     gsubs.push(onSnapshot(query(collection(db, "communities"), limit(200)), q => {
       C = {};
       q.docs.forEach(d => { C[d.id] = d.data(); });
-      if (S.u && (S.view === "communities" || S.view === "community" || S.view === "admin")) render(true);
+      if (S.u && S.view === "admin" && adminRefreshLocal) adminRefreshLocal("communities");
+      else if (S.u && (S.view === "communities" || S.view === "community" || S.view === "admin")) render(true);
     }, () => {}));
 
     dmFirst = true;
@@ -2950,8 +2955,8 @@ function adminView(main) {
       { class: "stats" },
       h("div", { class: "stat" }, statUsers, h("span", { class: "note" }, "Total members")),
       h("div", { class: "stat" }, statComms, h("span", { class: "note" }, "Community")),
-      h("div", { class: "stat" }, statPosts, h("span", { class: "note" }, "Feed topic")),
-      h("div", { class: "stat" }, statCPosts, h("span", { class: "note" }, "Community posts"))
+      h("div", { class: "stat" }, statPosts, h("span", { class: "note" }, "Recent feed topics")),
+      h("div", { class: "stat" }, statCPosts, h("span", { class: "note" }, "Recent community posts"))
     ),
     msg
   );
@@ -3151,8 +3156,20 @@ adminApproved: !adm
   const cpostsCard = h("div", { class: "card w" }, h("h2", {}, "Recent community posts (moderation)"), cpBox);
 
   main.append(statsCard, usersCard, commsCard, postsCard, cpostsCard);
+  // Keep the existing moderation listeners alive while profile/follow data changes.
+  // No full admin screen rebuild or repeated 25-document reads after Suspend.
+  const refresh=(kind)=>{
+    if(S.view!=="admin"||!main.isConnected)return;
+    statUsers.textContent=String(Object.keys(U).length);
+    statComms.textContent=String(Object.keys(C).length);
+    if(kind==="users"||kind==="follows"||!kind)drawAdminUsers();
+    if(kind==="communities"||kind==="users"||!kind)drawAdminComms();
+  };
+  adminRefreshLocal=refresh;
+  S.subs.push(()=>{if(adminRefreshLocal===refresh)adminRefreshLocal=null;});
 
-  S.subs.push(onSnapshot(query(collection(db, "posts"), limit(100)), q => {
+
+  S.subs.push(onSnapshot(query(collection(db, "posts"), orderBy("t","desc"), limit(25)), q => {
     statPosts.textContent = String(q.size);
     pBox.textContent = "";
     const rows = q.docs.map(d => [d.id, d.data()]).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, 25);
@@ -3201,7 +3218,7 @@ adminApproved: !adm
     pBox.textContent = E(x);
   }));
 
-  S.subs.push(onSnapshot(query(collection(db, "community_posts"), limit(100)), q => {
+  S.subs.push(onSnapshot(query(collection(db, "community_posts"), orderBy("t","desc"), limit(25)), q => {
     statCPosts.textContent = String(q.size);
     cpBox.textContent = "";
     const rows = q.docs.map(d => [d.id, d.data()]).sort((a, b) => (b[1].t || 0) - (a[1].t || 0)).slice(0, 25);
@@ -4909,7 +4926,11 @@ profileView = function (main) {
   const canManage=()=>!!S.u&&S.u.uid===auth.currentUser?.uid&&
     (S.u.uid===ROOT||(S.u.uid===KORAY&&isAdminUid(KORAY)));
   const canModerate=()=>!!S.u&&S.u.uid===auth.currentUser?.uid&&isAdminUid(S.u.uid);
-  const errorText=e=>e?.code?(E(e)+" ("+e.code+")"):(e?.message||String(e));
+  const errorText=e=>{
+    const code=String(e?.code||"").replace("firestore/","");
+    if(code==="resource-exhausted")return "Firebase rejected this operation because a usage or request limit was reached. No confirmed change. Check Firebase usage and try again when service is available.";
+    return e?.code?(E(e)+" ("+e.code+")"):(e?.message||String(e));
+  };
   const toast=t=>{try{showToast(t);}catch(e){console.warn(t);}};
   // Kullanici rolunu kendi belgesinden izle; 500 uyelik genel listenin
   // yuklenmesini beklemeden admin menusu dogru gorunsun.
@@ -4963,7 +4984,16 @@ profileView = function (main) {
       });
       return "Ad removed.";
     }
-    const {uid,ref}=await target(name,action==="mint");
+    // Suspension can use the UID already loaded in the members list.
+    // The actual server-side permission rule remains the authority.
+    const suspension=action==="ban"||action==="unban";
+    let selected=null;
+    if(suspension){
+      const value=String(name||"").trim().toLowerCase();
+      const matches=Object.entries(U).filter(([id,p])=>p&&String(p.lower||p.name||"").toLowerCase()===value);
+      if(matches.length===1)selected={uid:matches[0][0],ref:doc(db,"users",matches[0][0])};
+    }
+    const {uid,ref}=selected||await target(name,action==="mint");
     if(["grant","revoke","ban","unban"].includes(action)&&protectedUid(uid))
       throw Error("The roles or suspension status of the primary NAPPAG and Koray accounts cannot be changed here.");
     const label={grant:"Grant admin access",revoke:"Revoke admin access",ban:"Suspend account",unban:"Lift suspension",verify:"Grant verification",unverify:"Remove verification",mint:"Issue NaToken"}[action];
@@ -4973,7 +5003,18 @@ profileView = function (main) {
       amount=Number(amountValue);
       if(!Number.isSafeInteger(amount)||amount<=0)throw Error("Enter a positive whole number.");
     }
-    if(!confirm((name.trim()||"Your account")+" — "+label+(action==="mint"?" ("+amount.toLocaleString("en-US")+")":"")+"?"))return null;
+    if(!confirm((name.trim()||"Your account")+" — "+label+(suspension?" (UID: "+uid+")":action==="mint"?" ("+amount.toLocaleString("en-US")+")":"")+"?"))return null;
+    if(suspension){
+      // One write, no transaction/read retry loop. Firestore checks protected
+      // accounts, approved-admin restrictions, and the caller's permissions.
+      if(!canModerate())throw Error("You are not an administrator.");
+      if(!canManage()&&U[uid]?.adminApproved===true)
+        throw Error("Only primary administrators may change an approved admin’s suspension.");
+      await updateDoc(ref,{banned:action==="ban"});
+      if(U[uid])U[uid]={...U[uid],banned:action==="ban"};
+      if(adminRefreshLocal)adminRefreshLocal("users");
+      return label+": operation completed.";
+    }
     await fs.runTransaction(db,async tx=>{
       const snap=await tx.get(ref);
       if(!snap.exists())throw Error("Profile not found.");
@@ -4981,9 +5022,6 @@ profileView = function (main) {
       if(action==="grant"||action==="revoke"){
         const val=action==="grant";
         tx.update(ref,{role:val?"admin":"user",isAdmin:val,adminApproved:val});
-      }else if(action==="ban"||action==="unban"){
-        if(!canManage()&&p.adminApproved===true)throw Error("Only primary administrators may change an approved admin’s suspension.");
-        tx.update(ref,{banned:action==="ban"});
       }else if(action==="verify"||action==="unverify"){
         tx.update(ref,{naVerified:action==="verify"});
       }else if(action==="mint"){
@@ -6529,7 +6567,7 @@ if(S.u&&S.view==="feed")render(true);
   "use strict";
   if(window.__napGeneralAndGifV1)return;
   window.__napGeneralAndGifV1=true;
-  const BOARD="c_GENERAL", VIEW="naGeneral", MAX_GIF=700*1024;
+  const BOARD="c_GENERAL", VIEW="naGeneral", MAX_GIF=700*1024, MAX_GIF_INPUT=10*1024*1024;
   const el=(tag,attrs={},...children)=>h(tag,attrs,...children);
   const btn=(label,click,cls="btn")=>el("button",{type:"button",class:cls,on:{click}},label);
   const err=e=>typeof E==="function"?E(e):String(e?.message||e);
@@ -6546,6 +6584,176 @@ if(S.u&&S.view==="feed")render(true);
       try{reader[mode](blob);}catch(e){reject(gifError("Could not open GIF file."));}
     });
   }
+  // Local animated GIF codec. No external upload, CDN, or paid storage.
+  async function compressAnimatedGif(blob,limitBytes,onProgress=()=>{}){
+    const bytes=new Uint8Array(await readGifBlob(blob,"readAsArrayBuffer"));
+    const fail=m=>{throw gifError(m);};
+    let p=0;
+    function need(n){if(p+n>bytes.length)fail("Invalid or incomplete GIF file.");}
+    const u8=()=>{need(1);return bytes[p++];};
+    const u16=()=>{const a=u8();return a|(u8()<<8);};
+    const str=n=>{need(n);const a=String.fromCharCode(...bytes.subarray(p,p+n));p+=n;return a;};
+    function colorTable(n){need(n*3);const a=bytes.subarray(p,p+n*3);p+=n*3;return a;}
+    function blocks(collect=true){
+      const parts=[];let len=0;
+      for(;;){const n=u8();if(!n)break;need(n);if(collect){parts.push(bytes.subarray(p,p+n));len+=n;}p+=n;}
+      if(!collect)return null;
+      const result=new Uint8Array(len);let i=0;for(const part of parts){result.set(part,i);i+=part.length;}return result;
+    }
+    const magic=str(6);if(magic!=="GIF87a"&&magic!=="GIF89a")fail("Invalid GIF format.");
+    const W=u16(),H=u16(),packed=u8(),bg=u8();u8();
+    if(!W||!H||W*H>4500000)fail("GIF dimensions are too large to safely compress on this device.");
+    const global=(packed&128)?colorTable(1<<((packed&7)+1)):null;
+    let gce={delay:10,disp:0,trans:-1},loop=null,frames=[],pixels=0;
+    while(p<bytes.length){
+      const block=u8();
+      if(block===0x3b)break;
+      if(block===0x21){
+        const tag=u8();
+        if(tag===0xf9){
+          if(u8()!==4)fail("Invalid GIF graphics control.");
+          const flags=u8(),delay=u16(),trans=u8();if(u8()!==0)fail("Invalid GIF extension.");
+          gce={delay:Math.max(2,delay||10),disp:(flags>>2)&7,trans:(flags&1)?trans:-1};
+        }else if(tag===0xff){
+          const n=u8(),app=str(n),data=blocks();
+          if((app==="NETSCAPE2.0"||app==="ANIMEXTS1.0")&&data.length>=3&&data[0]===1)loop=data[1]|(data[2]<<8);
+        }else if(tag===0x01){blocks(false);gce={delay:10,disp:0,trans:-1};}
+        else blocks(false);
+        continue;
+      }
+      if(block!==0x2c)fail("Unsupported GIF block.");
+      const x=u16(),y=u16(),w=u16(),h=u16(),flags=u8();
+      if(!w||!h||x+w>W||y+h>H)fail("Invalid GIF frame dimensions.");
+      const palette=(flags&128)?colorTable(1<<((flags&7)+1)):global;
+      if(!palette)fail("GIF color table is missing.");
+      const min=u8();if(min<2||min>8)fail("Invalid GIF compression.");
+      const data=blocks();
+      frames.push({x,y,w,h,palette,min,data,interlace:!!(flags&64),...gce});
+      pixels+=w*h;
+      if(frames.length>1200||pixels>300000000)fail("This GIF is too complex to compress safely. Try a shorter animation.");
+      gce={delay:10,disp:0,trans:-1};
+    }
+    if(!frames.length)fail("GIF contains no image frames.");
+    function decode(f){
+      const out=new Uint8Array(f.w*f.h),prefix=new Int16Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097);
+      const clear=1<<f.min,end=clear+1;let next=end+1,bits=f.min+1,old=-1,first=0,pos=0,bit=0;
+      for(let i=0;i<clear;i++)suffix[i]=i;
+      function code(){const j=bit>>3;if(bit+bits>f.data.length*8)return -1;const n=((f.data[j]||0)|((f.data[j+1]||0)<<8)|((f.data[j+2]||0)<<16))>>>(bit&7);bit+=bits;return n&((1<<bits)-1);}
+      while(pos<out.length){
+        let c=code();if(c<0||c===end)break;
+        if(c===clear){next=end+1;bits=f.min+1;old=-1;continue;}
+        if(old===-1){if(c>=clear)fail("Invalid GIF frame data.");out[pos++]=first=c;old=c;continue;}
+        const input=c;let n=0;
+        if(c===next){stack[n++]=first;c=old;}
+        else if(c>next)fail("Invalid GIF code.");
+        while(c>=clear){if(c>=next||n>=4096)fail("Invalid GIF dictionary.");stack[n++]=suffix[c];c=prefix[c];}
+        first=c;stack[n++]=first;
+        while(n&&pos<out.length)out[pos++]=stack[--n];
+        if(next<4096){prefix[next]=old;suffix[next]=first;next++;if(next===(1<<bits)&&bits<12)bits++;}
+        old=input;
+      }
+      if(pos!==out.length)fail("Incomplete GIF frame.");
+      return out;
+    }
+    const rgba=new Uint8Array(W*H*4);
+    const transparent=frames.some(f=>f.trans>=0);
+    function clearRect(f){
+      for(let y=f.y;y<f.y+f.h;y++)for(let x=f.x;x<f.x+f.w;x++){
+        const k=(y*W+x)*4;
+        if(!transparent&&global&&bg*3+2<global.length){rgba[k]=global[bg*3];rgba[k+1]=global[bg*3+1];rgba[k+2]=global[bg*3+2];rgba[k+3]=255;}
+        else{rgba[k]=rgba[k+1]=rgba[k+2]=rgba[k+3]=0;}
+      }
+    }
+    clearRect({x:0,y:0,w:W,h:H});
+    const scale=Math.min(1,360/Math.max(W,H)),sw=Math.max(1,Math.round(W*scale)),sh=Math.max(1,Math.round(H*scale));
+    // Limit the number of stored snapshots while preserving total playback duration.
+    const stride=Math.max(1,Math.ceil(frames.length/100));
+    const sampled=[];let previous=null,restore=null;
+    function snapshot(){
+      const a=new Uint8Array(sw*sh);
+      for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){
+        const src=(Math.min(H-1,Math.floor((y+.5)*H/sh))*W+Math.min(W-1,Math.floor((x+.5)*W/sw)))*4;
+        a[y*sw+x]=rgba[src+3]<128?0:1+Math.round(rgba[src]*5/255)*42+Math.round(rgba[src+1]*6/255)*6+Math.round(rgba[src+2]*5/255);
+      }
+      return a;
+    }
+    for(let j=0;j<frames.length;j++){
+      const f=frames[j];
+      if(previous?.disp===2)clearRect(previous);
+      else if(previous?.disp===3&&restore)rgba.set(restore);
+      restore=f.disp===3?rgba.slice():null;
+      const data=decode(f);let row=0;
+      function paintRow(dstRow){
+        for(let x=0;x<f.w;x++){
+          const idx=data[row*f.w+x];if(idx===f.trans)continue;
+          const color=idx*3;if(color+2>=f.palette.length)continue;
+          const k=((f.y+dstRow)*W+f.x+x)*4;
+          rgba[k]=f.palette[color];rgba[k+1]=f.palette[color+1];rgba[k+2]=f.palette[color+2];rgba[k+3]=255;
+        }
+        row++;
+      }
+      if(f.interlace){for(const [start,step]of [[0,8],[4,8],[2,4],[1,2]])for(let r=start;r<f.h;r+=step)paintRow(r);}
+      else for(let r=0;r<f.h;r++)paintRow(r);
+      if(j%stride===0)sampled.push({indices:snapshot(),delay:0});
+      sampled[sampled.length-1].delay+=f.delay;
+      previous=f;
+      if(j%8===0){onProgress("Compressing GIF… "+Math.round((j+1)*70/frames.length)+"%");await new Promise(r=>setTimeout(r,0));}
+    }
+    // GIF LZW encoder, packed little-endian codes.
+    function encodeLzw(data){
+      let bytes=[],acc=0,nbit=0,bits=9,next=258,dict=new Map();
+      function emit(c){acc|=c<<nbit;nbit+=bits;while(nbit>=8){bytes.push(acc&255);acc>>>=8;nbit-=8;}}
+      function reset(){dict.clear();bits=9;next=258;}
+      emit(256);let prefix=data[0];
+      for(let i=1;i<data.length;i++){
+        const c=data[i],key=(prefix<<8)|c,found=dict.get(key);
+        if(found!==undefined){prefix=found;continue;}
+        emit(prefix);
+        if(next<4096){dict.set(key,next++);if(next>(1<<bits)&&bits<12)bits++;}
+        else{emit(256);reset();}
+        prefix=c;
+      }
+      emit(prefix);if(next===(1<<bits)&&bits<12)bits++;emit(257);if(nbit)bytes.push(acc&255);
+      return bytes;
+    }
+    function encode(w,h,skip){
+      const out=[];const put=(...a)=>{for(const v of a)out.push(v&255);};const word=n=>put(n,n>>8);
+      put(71,73,70,56,57,97);word(w);word(h);put(0xf7,0,0);
+      // Index 0 is transparent; 252 colors use a 6 × 7 × 6 RGB palette.
+      put(0,0,0);
+      for(let r=0;r<6;r++)for(let g=0;g<7;g++)for(let b=0;b<6;b++)put(Math.round(r*255/5),Math.round(g*255/6),Math.round(b*255/5));
+      for(let k=253;k<256;k++)put(0,0,0);
+      if(loop!==null){put(0x21,0xff,11,...Array.from("NETSCAPE2.0",c=>c.charCodeAt(0)),3,1,loop,loop>>8,0);}
+      let count=0;
+      for(let j=0;j<sampled.length;j+=skip){
+        let delay=0;for(let k=j;k<Math.min(j+skip,sampled.length);k++)delay+=sampled[k].delay;
+        const src=sampled[j].indices,data=new Uint8Array(w*h);
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++)data[y*w+x]=src[Math.min(sh-1,Math.floor((y+.5)*sh/h))*sw+Math.min(sw-1,Math.floor((x+.5)*sw/w))];
+        const compressed=encodeLzw(data);
+        do{
+          const wait=Math.min(65535,delay);delay-=wait;
+          put(0x21,0xf9,4,9);word(wait);put(0,0,0x2c);word(0);word(0);word(w);word(h);put(0,8);
+          for(let off=0;off<compressed.length;off+=255){const n=Math.min(255,compressed.length-off);put(n);for(let k=0;k<n;k++)out.push(compressed[off+k]);}
+          put(0);count++;
+          if(out.length>limitBytes)return null;
+        }while(delay>0);
+      }
+      put(0x3b);return {bytes:new Uint8Array(out),count};
+    }
+    // Reduce dimensions and frame rate progressively; never turn an animation into a still.
+    const attempts=[[360,1],[300,1],[240,1],[192,1],[160,1],[160,2],[128,2],[96,2],[80,3],[64,4],[48,5],[32,8]];
+    for(let i=0;i<attempts.length;i++){
+      const [size,step]=attempts[i],factor=Math.min(1,size/Math.max(sw,sh));
+      const skip=sampled.length>1?Math.min(step,Math.max(1,Math.floor(sampled.length/2))):1;
+      const result=encode(Math.max(1,Math.round(sw*factor)),Math.max(1,Math.round(sh*factor)),skip);
+      if(result&&result.bytes.length<=limitBytes&&(frames.length===1||result.count>=2)){
+        onProgress("GIF compressed — "+Math.ceil(result.bytes.length/1024)+" KB.");
+        return new Blob([result.bytes],{type:"image/gif"});
+      }
+      onProgress("Compressing GIF… "+Math.min(99,71+i*2)+"%");await new Promise(r=>setTimeout(r,0));
+    }
+    fail("This animation could not fit the 700 KB storage limit. Try a shorter GIF.");
+  }
   shrink=async function(file,max,sq,q){
     if(max===900&&!sq&&file){
       const declared=String(file.type||"").toLowerCase()==="image/gif"||/\.gif$/i.test(file.name||"");
@@ -6556,8 +6764,13 @@ if(S.u&&S.view==="feed")render(true);
       }catch(e){if(declared)throw e;}
       const isGif=signature==="GIF87a"||signature==="GIF89a";
       if(isGif){
-        if(file.size>MAX_GIF)throw gifError("GIF is too large ("+Math.ceil(file.size/1024)+" KB). Maximum: 700 KB. Choose a smaller GIF.");
-        const blob=new Blob([file],{type:"image/gif"});
+        if(file.size>MAX_GIF_INPUT)throw gifError("GIF is too large. Maximum upload size: 10 MB.");
+        let blob=new Blob([file],{type:"image/gif"});
+        if(file.size>MAX_GIF){
+          const status=document.querySelector(".na-gif-compression-status");
+          try{blob=await compressAnimatedGif(blob,MAX_GIF,message=>{if(status)status.textContent=message;});}
+          catch(e){if(status)status.textContent="GIF compression failed.";throw e;}
+        }
         const result=await readGifBlob(blob,"readAsDataURL");
         if(typeof result!=="string"||!result.startsWith("data:image/gif;base64,"))throw gifError("Unable to encode GIF.");
         return result;
@@ -6576,7 +6789,7 @@ if(S.u&&S.view==="feed")render(true);
     const file=form.querySelector('input[type="file"][accept="image/*"]');
     if(file){
       file.setAttribute("accept","image/*,.gif,image/gif");
-      const note=el("div",{class:"note"},"Animated GIF supported — maximum 700 KB.");
+      const note=el("div",{class:"note na-gif-compression-status",role:"status"},"Animated GIF up to 10 MB — automatically compressed when needed.");
       file.after(note);
     }
     return form;
