@@ -1230,7 +1230,7 @@ function videoEl(src) {
     type: "button",
     class: "lk",
     on: { click: () => openShortsMode(src) }
-  }, "[Shorts mode]");
+  }, "[Nator]");
 
   if (src.startsWith("data:video/")) {
     const vid = h("video", {
@@ -2333,7 +2333,7 @@ function feedView(main) {
       class: "btn pri",
       style: "margin:0",
       on: { click: () => openShortsMode(shortsPlaylist[0] && shortsPlaylist[0].src) }
-    }, "Shorts mode")
+    }, "Nator")
   );
 
   const form = postForm("New topic", true, async d => {
@@ -6132,7 +6132,7 @@ function countryFeed(main,c){
  }
  search.addEventListener("input",()=>{S.q=search.value;draw();});
  const tools=el("div",{class:"na-country-actions"},shopQuickBtn(""),
-  button("Shorts",()=>{if(!shortsPlaylist.length){showToast("No videos in this feed.");return;}openShortsMode(shortsPlaylist[0].src);},"btn pri"));
+  button("Nator",()=>openShortsMode(shortsPlaylist[0]?.src),"btn pri"));
  const sBar=el("div",{class:"na-country-header-search"},search,button("Clear",()=>{S.q="";search.value="";draw();}));
  main.append(heading,tools,form,sBar,info,list);
  let cancelled=false, unsub=null, fallback=false;
@@ -6827,7 +6827,7 @@ if(S.u&&S.view==="feed")render(true);
     }
     search.addEventListener("input",draw);
     main.append(el("div",{class:"na-country-topbar"},el("div",{class:"na-country-toplabel"},el("span",{class:"na-country-flag","aria-hidden":"true"},"🌐"),el("div",{},el("h2",{},"General"),el("div",{class:"note"},"All countries • Global community chat"))),btn("Choose a country",()=>go("feed"),"btn pri")),
-      el("div",{class:"na-country-actions"},shopQuickBtn(""),btn("Shorts",()=>{if(!shortsPlaylist.length){showToast("No videos in this feed.");return;}openShortsMode(shortsPlaylist[0].src);},"btn pri")),
+      el("div",{class:"na-country-actions"},shopQuickBtn(""),btn("Nator",()=>openShortsMode(shortsPlaylist[0]?.src),"btn pri")),
       form,el("div",{class:"na-country-header-search"},search,btn("Clear",()=>{search.value="";draw();})),info,list);
     let stopped=false,unsub=null,fallback=false;
     S.subs.push(()=>{stopped=true;unsub?.();});
@@ -6858,6 +6858,188 @@ if(S.u&&S.view==="feed")render(true);
   if(S.u?.uid)render(true);
 })();
 // ===== NAPPAG GENERAL AND ANIMATED GIF END =====
+
+// ===== NAPPAG NATOR =====
+(function installNator(){
+  const BOARD="nator", SMALL=600*1024, MAX=50*1024*1024;
+  const oldParse=parseEmbedUrl, oldVideo=videoEl;
+  const btn=(label,click,pri=false)=>h("button",{type:"button",class:"nt-btn"+(pri?" nt-primary":""),on:{click}},label);
+  const cleanUrl=(raw)=>{try{const u=new URL(String(raw).trim());return u.protocol==="https:"&&!u.username&&!u.password?u:null;}catch{return null;}};
+  function media(raw){
+    if(typeof raw!=="string")return null;
+    if(/^data:video\/(mp4|webm|ogg|quicktime|x-m4v);base64,[A-Za-z0-9+/=]+$/i.test(raw))return {type:"video",src:raw};
+    const u=cleanUrl(raw);if(!u)return null;
+    const host=u.hostname.toLowerCase().replace(/^www\./,""), path=u.pathname;
+    if(["youtube.com","m.youtube.com","youtu.be","youtube-nocookie.com"].includes(host)){
+      const id=host==="youtu.be"?path.split("/")[1]:u.searchParams.get("v")||path.match(/^\/(?:shorts|embed|live)\/([\w-]+)/)?.[1];
+      if(id&&/^[\w-]{11}$/.test(id))return {type:"iframe",src:"https://www.youtube-nocookie.com/embed/"+id+"?playsinline=1",link:"https://www.youtube.com/watch?v="+id,name:"YouTube"};
+    }
+    if(host==="tiktok.com"){
+      const id=path.match(/\/(?:video|player\/v1)\/(\d{8,25})/)?.[1];
+      if(id)return {type:"iframe",src:"https://www.tiktok.com/player/v1/"+id,link:u.href,name:"TikTok"};
+    }
+    if(host==="instagram.com"){
+      const m=path.match(/^\/(reel|reels|p|tv)\/([\w-]+)(?:\/|$)/);
+      if(m)return {type:"iframe",src:"https://www.instagram.com/"+(m[1]==="reels"?"reel":m[1])+"/"+m[2]+"/embed/",link:u.href,name:"Instagram"};
+    }
+    if(["vimeo.com","player.vimeo.com"].includes(host)){
+      const id=path.match(/(?:^|\/)(\d{5,15})(?:\/|$)/)?.[1];
+      if(id)return {type:"iframe",src:"https://player.vimeo.com/video/"+id,link:u.href,name:"Vimeo"};
+    }
+    if(["facebook.com","m.facebook.com","web.facebook.com"].includes(host)&&(/\/videos\/|\/reel\/|^\/watch/.test(path))){
+      return {type:"iframe",src:"https://www.facebook.com/plugins/video.php?href="+encodeURIComponent(u.href)+"&show_text=false",link:u.href,name:"Facebook"};
+    }
+    if(host==="dailymotion.com"||host==="dai.ly"){
+      const id=(host==="dai.ly"?path.split("/")[1]:path.match(/\/video\/([\w]+)/)?.[1]);
+      if(id&&/^[\w]+$/.test(id))return {type:"iframe",src:"https://www.dailymotion.com/embed/video/"+id,link:u.href,name:"Dailymotion"};
+    }
+    if(/\.(mp4|webm|ogg|ogv|mov|m4v)$/i.test(path)||host==="firebasestorage.googleapis.com")return {type:"video",src:u.href,link:u.href};
+    return {type:"link",src:u.href,link:u.href,name:host};
+  }
+  // Existing posts continue to use their original video element unless the
+  // shared URL is a supported social embed or a social-page link.
+  const socialHost=/^(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|vimeo\.com|dailymotion\.com|dai\.ly|x\.com|twitter\.com|reddit\.com|redd\.it|snapchat\.com|twitch\.tv|threads\.net|threads\.com)$/i;
+  parseEmbedUrl=function(raw){
+    const u=cleanUrl(raw),m=media(raw);
+    if(u&&socialHost.test(u.hostname)&&m)return {type:"video",src:u.href};
+    return oldParse(raw);
+  };
+  function sourceLink(m,label="Open original video"){
+    return h("a",{class:"nt-link",href:m.link||m.src,target:"_blank",rel:"noopener noreferrer"},label);
+  }
+  videoEl=function(src){
+    const u=cleanUrl(src),m=media(src);
+    if(!u||!m||!socialHost.test(u.hostname))return oldVideo(src);
+    const wrap=h("div",{class:"vidwrap"},h("div",{class:"vidbar"},h("span",{},m.name||"Shared video"),h("button",{type:"button",class:"lk",on:{click:()=>openShortsMode(src)}},"[Nator]")));
+    if(m.type==="iframe")wrap.append(h("iframe",{class:"pembed",src:m.src,title:m.name+" video",loading:"lazy",referrerpolicy:"strict-origin-when-cross-origin",allow:"autoplay; encrypted-media; picture-in-picture; fullscreen",allowfullscreen:""}));
+    wrap.append(sourceLink(m));return wrap;
+  };
+  const style=document.createElement("style");style.textContent=`
+  .nt-overlay{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;background:#141414;color:#fff;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);overflow:hidden;box-sizing:border-box;font-family:inherit}
+  .nt-top,.nt-foot{width:100%;max-width:580px;display:flex;align-items:center;gap:8px;padding:9px 0;box-sizing:border-box;flex:none}
+  .nt-top strong{font-size:23px;letter-spacing:-.6px;margin-right:auto}.nt-top strong i{font-style:normal;color:#ef4444}
+  .nt-btn{border:1px solid #505050;border-radius:6px;background:#252525;color:white;font:inherit;font-weight:600;min-height:42px;padding:6px 13px;cursor:pointer}
+  .nt-primary{background:#b91c1c;border-color:#b91c1c}.nt-btn:disabled{opacity:.5;cursor:default}
+  .nt-stage{position:relative;width:100%;max-width:580px;flex:1;min-height:0;background:#090909;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border:1px solid #383838;border-radius:8px;box-sizing:border-box;touch-action:pan-x}
+  .nt-player{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}.nt-player video,.nt-player iframe{width:100%;height:100%;max-width:100%;max-height:100%;border:0;object-fit:contain;background:black}
+  .nt-caption{width:100%;box-sizing:border-box;padding:8px 12px;background:#1c1c1c;flex:none;max-height:24%;overflow:auto;overflow-wrap:anywhere;font-size:13px}.nt-caption strong{color:#fff}.nt-caption p{margin:4px 0;white-space:pre-wrap}
+  .nt-link{display:inline-block;color:#fca5a5!important;text-decoration:underline;overflow-wrap:anywhere}.nt-empty{padding:20px;text-align:center;color:#ddd;max-width:320px}.nt-foot{justify-content:space-between}.nt-count{font-size:12px;color:#bbb;text-align:center}
+  .nt-form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:540px;max-height:100%;overflow:auto;box-sizing:border-box;padding:18px;color:white;touch-action:pan-y}.nt-form h2{color:#fff;margin:0;font-size:22px}.nt-form input,.nt-form textarea{box-sizing:border-box;width:100%;background:#242424;color:#fff;border:1px solid #555;border-radius:6px;padding:9px;min-height:42px;font:inherit}.nt-form label{color:#ddd;font-size:13px}.nt-form small{color:#bbb}.nt-form progress{width:100%;accent-color:#b91c1c}.nt-form .nt-error{color:#fca5a5;white-space:pre-wrap;overflow-wrap:anywhere}
+  @media(max-width:480px){.nt-top,.nt-foot{gap:5px}.nt-btn{padding:6px 10px}.nt-top strong{font-size:21px}.nt-caption{font-size:12px}}
+  `;document.head.append(style);
+  let storagePromise;
+  function storageApi(){
+    if(!storagePromise)storagePromise=(async()=>{
+      for(const url of ["https://www.gstatic.com/firebasejs/"+FB_V+"/firebase-storage.js","https://esm.sh/firebase@"+FB_V+"/storage","https://cdn.jsdelivr.net/npm/firebase@"+FB_V+"/storage/+esm"]){try{return await import(url);}catch{}}
+      throw Error("Firebase Storage could not load.");
+    })().catch(e=>{storagePromise=null;throw e;});return storagePromise;
+  }
+  function fileData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error("Could not read the selected video."));r.readAsDataURL(file);});}
+  function reason(e){
+    const c=String(e?.code||"");
+    if(c.includes("resource-exhausted"))return "Firebase quota reached. Please try after the quota resets.";
+    if(c.includes("storage/unauthorized")||c.includes("storage/bucket-not-found")||c.includes("storage/quota-exceeded"))return "Large video storage is unavailable. Use a smaller video or a public video link, or ask the site owner to configure Firebase Storage.";
+    if(c.includes("permission-denied"))return "Publishing is not permitted. The site owner must install the Nator Firestore rule.";
+    return e?.message||String(e);
+  }
+  openShortsMode=function(startSrc){
+    if(!S.u||!auth.currentUser)return;
+    const actor=S.u.uid, context=shortsPlaylist.slice().filter(p=>media(p.src));
+    if(startSrc&&!context.some(p=>p.src===startSrc))context.unshift({src:startSrc,title:"Video"});
+    closeShortsMode();
+    let closed=false, unsub=null, idx=0, rows=[], loading=true, failed="", composing=false, uploading=false, task=null, selected=startSrc, activeVideo=null, wheel=0, touch=null;
+    const overlay=h("div",{id:"shortsOverlay",class:"nt-overlay",role:"dialog","aria-label":"Nator video feed","aria-modal":"true"});
+    const top=h("header",{class:"nt-top"}),stage=h("main",{class:"nt-stage"}),foot=h("footer",{class:"nt-foot"});
+    const status=h("span",{class:"nt-count",role:"status"});
+    const uploadBtn=btn("+ Upload",()=>{if(!uploading){composing=true;draw();}},true);
+    const closeBtn=btn("Close",()=>{if(uploading){if(!confirm("Cancel the upload and close Nator?"))return;}closeShortsMode();});
+    top.append(h("strong",{},h("i",{},"Na"),"tor"),uploadBtn,closeBtn);
+    overlay.append(top,stage,foot);document.body.append(overlay);
+    const all=()=>{const seen=new Set();return [...context,...rows].filter(p=>{const key=p.src;if(!media(key)||seen.has(key))return false;seen.add(key);return true;});};
+    function stopVideo(){if(activeVideo){activeVideo.pause();activeVideo.removeAttribute("src");activeVideo.load();activeVideo=null;}stage.replaceChildren();}
+    function move(delta){if(composing||uploading)return;const list=all();if(!list.length)return;idx=Math.max(0,Math.min(list.length-1,idx+delta));selected=list[idx].src;draw();}
+    function player(m){
+      if(m.type==="video"){
+        const v=h("video",{src:m.src,controls:"",playsinline:"",loop:"",preload:"metadata"});v.muted=true;activeVideo=v;
+        v.addEventListener("error",()=>{if(!closed&&v.isConnected){v.replaceWith(h("div",{class:"nt-empty"},"This video cannot play on your device.",m.link?sourceLink(m):null));}});
+        v.play().catch(()=>{});return v;
+      }
+      if(m.type==="iframe")return h("iframe",{src:m.src,title:m.name+" video",allow:"autoplay; encrypted-media; picture-in-picture; fullscreen",allowfullscreen:"",referrerpolicy:"strict-origin-when-cross-origin"});
+      return h("div",{class:"nt-empty"},h("h3",{},m.name||"External video"),h("p",{},"This platform requires the original video page."),sourceLink(m,"Watch on original platform"));
+    }
+    function draw(){
+      if(closed)return;stopVideo();foot.replaceChildren();uploadBtn.disabled=uploading;
+      if(composing){form();return;}
+      const list=all();
+      if(selected){const i=list.findIndex(x=>x.src===selected);if(i>=0)idx=i;}
+      idx=Math.max(0,Math.min(idx,list.length-1));
+      if(!list.length){stage.append(h("div",{class:"nt-empty"},h("h2",{},"Nator"),h("p",{},failed|| (loading?"Loading videos…":"No videos yet. Share the first one.")),btn("Upload a video",()=>{composing=true;draw();},true)));return;}
+      const p=list[idx],m=media(p.src);selected=p.src;
+      const caption=h("div",{class:"nt-caption"},h("strong",{},p.uid?uname(p.uid):"Video"),p.title?h("p",{},p.title):null,p.body?h("p",{},p.body):null);
+      if(m.link&&m.type!=="link")caption.append(sourceLink(m));
+      if(p.id&&p.nator)caption.append(h("button",{type:"button",class:"nt-btn",style:"margin-left:8px",on:{click:()=>{closeShortsMode();go("thread",p.id);}}},"Open post"));
+      stage.append(h("div",{class:"nt-player"},player(m)),caption);
+      const prev=btn("↑ Previous",()=>move(-1)),next=btn("↓ Next",()=>move(1),true);prev.disabled=idx===0;next.disabled=idx===list.length-1;
+      status.textContent=(idx+1)+" / "+list.length+(failed?" · "+failed:"");foot.append(prev,status,next);
+    }
+    function form(){
+      const title=h("input",{type:"text",maxlength:"80",placeholder:"Video title (optional)"});
+      const caption=h("textarea",{maxlength:"1000",rows:"3",placeholder:"Caption (optional)"});
+      const file=h("input",{type:"file",accept:"video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.mov,.m4v,.ogv"});
+      const url=h("input",{type:"url",maxlength:"2048",placeholder:"https://…"});
+      const err=h("div",{class:"nt-error",role:"status"}),progress=h("progress",{max:"100",value:"0",hidden:""});
+      const cancel=btn("Back",()=>{if(!uploading){composing=false;draw();}});
+      const publish=btn("Publish",async()=>{
+        if(uploading||closed)return;
+        if(auth.currentUser?.uid!==actor||S.u?.uid!==actor){err.textContent="Session changed. Sign in again.";return;}
+        const f=file.files?.[0], raw=url.value.trim();let uploadedRef=null,api=null,done=false,src="";
+        if((!f&&!raw)||(f&&raw)){err.textContent="Choose one video file or paste one video link.";return;}
+        if(f&&(!/^(video\/(mp4|webm|ogg|quicktime|x-m4v))$/.test(f.type)||f.size===0||f.size>MAX)){err.textContent="Choose an MP4, WebM, MOV or Ogg video up to 50 MB.";return;}
+        if(raw&&(!cleanUrl(raw)||raw.length>2048)){err.textContent="Enter a valid HTTPS video or social-media link.";return;}
+        uploading=true;uploadBtn.disabled=publish.disabled=cancel.disabled=true;err.textContent="Publishing…";
+        const ref=doc(collection(db,"posts"));
+        try{
+          if(f&&f.size<=SMALL)src=await fileData(f);
+          else if(f){
+            api=await storageApi();if(closed)throw Error("Upload cancelled.");
+            uploadedRef=api.ref(api.getStorage(fb),"nator/"+actor+"/"+ref.id);
+            task=api.uploadBytesResumable(uploadedRef,f,{contentType:f.type});
+            progress.hidden=false;
+            await new Promise((resolve,reject)=>task.on("state_changed",s=>{progress.value=s.totalBytes?100*s.bytesTransferred/s.totalBytes:0;},reject,resolve));
+            task=null;src=await api.getDownloadURL(uploadedRef);
+          }else src=cleanUrl(raw).href;
+          if(closed||auth.currentUser?.uid!==actor)throw Error("Upload cancelled.");
+          const now=Date.now();
+          await setDoc(ref,{b:BOARD,uid:actor,subject:title.value.trim(),body:caption.value.trim(),img:null,vid:src,likes:[],rc:0,t:now,bump:now});
+          done=true;
+          if(!closed){rows.unshift({id:ref.id,src,title:title.value.trim(),body:caption.value.trim(),uid:actor,nator:true});selected=src;composing=false;showToast("Video published.");}
+        }catch(e){
+          if(uploadedRef&&!done){try{await api.deleteObject(uploadedRef);}catch{}}
+          err.textContent=reason(e);
+        }finally{task=null;uploading=false;uploadBtn.disabled=publish.disabled=cancel.disabled=false;if(done&&!closed)draw();}
+      },true);
+      const content=h("div",{class:"nt-form"},h("h2",{},"Upload to Nator"),h("label",{},"Video from your device"),file,h("small",{},"Up to 50 MB. Large files require Firebase Storage; files up to 600 KB use Firestore."),h("label",{},"Or share a video link"),url,h("small",{},"Public social links or direct video URLs. Private or restricted videos may only open at their source."),title,caption,h("small",{},"Only share videos you own or have permission to share."),progress,err,h("div",{style:"display:flex;gap:8px"},cancel,publish));
+      stage.append(content);
+    }
+    function key(e){if(e.target?.closest?.("input,textarea,button"))return;if(e.key==="Escape"){e.preventDefault();closeBtn.click();}else if(e.key==="ArrowDown"||e.key==="ArrowRight"){e.preventDefault();move(1);}else if(e.key==="ArrowUp"||e.key==="ArrowLeft"){e.preventDefault();move(-1);}}
+    function scroll(e){if(composing||Math.abs(e.deltaY)<25||Date.now()-wheel<350)return;e.preventDefault();wheel=Date.now();move(e.deltaY>0?1:-1);}
+    function start(e){if(composing||e.target.closest("button,a,input,textarea"))return;touch=e.touches[0]?.clientY;}
+    function end(e){if(touch==null)return;const dy=e.changedTouches[0]?.clientY-touch;touch=null;if(Math.abs(dy)>55)move(dy<0?1:-1);}
+    window.addEventListener("keydown",key);overlay.addEventListener("wheel",scroll,{passive:false});overlay.addEventListener("touchstart",start,{passive:true});overlay.addEventListener("touchend",end,{passive:true});
+    shortsCleanup=()=>{closed=true;task?.cancel();unsub?.();stopVideo();window.removeEventListener("keydown",key);overlay.removeEventListener("wheel",scroll);overlay.removeEventListener("touchstart",start);overlay.removeEventListener("touchend",end);};
+    draw();
+    // One limited listener only while the player is open; no repeated reads on swipe.
+    let fallback=false;
+    function subscribe(){if(closed)return;const q=fallback?query(collection(db,"posts"),where("b","==",BOARD),limit(30)):query(collection(db,"posts"),where("b","==",BOARD),orderBy("t","desc"),limit(30));
+      unsub=onSnapshot(q,snap=>{if(closed)return;rows=snap.docs.map(d=>{const p=d.data();return {id:d.id,src:p.vid,title:p.subject,body:p.body,uid:p.uid,t:p.t,nator:true};}).sort((a,b)=>Number(b.t||0)-Number(a.t||0));loading=false;failed="";if(!composing&&!uploading)draw();},e=>{if(closed)return;if(!fallback&&e.code==="failed-precondition"){fallback=true;unsub?.();subscribe();return;}loading=false;failed=reason(e);if(!composing&&!uploading)draw();});}
+    subscribe();
+  };
+  const oldRender=render;
+  render=function(soft){oldRender(soft);const nav=app.querySelector(":scope > .top");if(S.u&&nav&&!nav.querySelector(".nt-nav")){const link=h("a",{class:"nt-nav",role:"button",tabindex:"0",on:{click:()=>openShortsMode(),keydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openShortsMode();}}}},"Nator");nav.insertBefore(link,nav.children[1]||null);}};
+  if(S.u)render(true);
+})();
+// ===== NAPPAG NATOR END =====
+
 
 })().catch(function (e) {
  var a = document.getElementById("app");
