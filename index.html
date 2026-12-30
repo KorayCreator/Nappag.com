@@ -1337,7 +1337,7 @@ function avEl(uid, sz) {
   );
 }
 
-const uname = u => (U[u] || {}).name || "Unknown";
+const uname = u => U[u]?.role==="guest" ? "Guest-"+u.slice(-6) : (U[u] || {}).name || "Unknown";
 const ulink = u => {
   const cos = getUserCosmetics(u);
   const fCls = getFontClass(cos.activeFont);
@@ -1589,6 +1589,12 @@ function authView(mode, msg) {
     }
   }, "Continue with Google");
 
+  const guest = h("button",{type:"button",class:"btn",style:"width:100%;margin:8px 0 0",on:{click:async()=>{
+    guest.disabled=true;err.textContent="";
+    try{await FBM[1].signInAnonymously(auth);}
+    catch(e){err.textContent=guestError(e);guest.disabled=false;}
+  }}},"Continue as Guest");
+
   mountRaw(
     iosInstallBanner(),
     logo(),
@@ -1603,6 +1609,7 @@ function authView(mode, msg) {
         h("button", { type: "button", class: "lk" + (reg ? " on" : ""), on: { click: () => authView("reg") } }, "Sign up")
       ),
       gb,
+      guest,
       h("div", { class: "or" }, "or use email"),
       f,
       diag
@@ -1698,6 +1705,7 @@ async function route(u, msg) {
     authView("login");
     return;
   }
+  if (u.isAnonymous) { await guestRoute(u); return; }
   if (S.busy) return;
   S.u = u;
 
@@ -2292,7 +2300,7 @@ function postEl(id, p, isOp, onNo, opts = {}) {
       { class: "meta" },
       avEl(p.uid, 20), " ",
       p.subject ? [h("span", { class: "s" }, p.subject), " "] : null,
-      ulink(p.uid), " ",
+      (p.guest===true && p.b==="c_GENERAL") ? h("span",{class:"n"},"Guest-"+String(p.uid||"").slice(-6)) : ulink(p.uid), " ",
       isAdminUid(p.uid) ? h("span", { class: "badge adm" }, "ADMIN") : null, " ",
       tm(p.t), " ",
       h("span", { class: "no", on: { click: () => onNo && onNo(id) } }, "No." + id.slice(-6))
@@ -4966,7 +4974,7 @@ profileView = function (main) {
   onAuthStateChanged(auth,u=>{
     stopSelf();const token=++generation;
     selfUid=u?.uid||"";selfProfile=undefined;
-    if(!u)return;
+    if(!u||u.isAnonymous)return;
     stopSelf=onSnapshot(doc(db,"users",u.uid),snap=>{
       if(token!==generation||snap.metadata?.hasPendingWrites)return;
       const old=isAdminUid(u.uid);
@@ -6579,7 +6587,7 @@ if(S.u&&S.view==="feed")render(true);
   onAuthStateChanged(auth,u=>{
     closeReport();stopSelf();const token=++epoch;
     selfId=u?.uid||"";selfData=null;tab="open";
-    if(!u)return;
+    if(!u||u.isAnonymous)return;
     stopSelf=onSnapshot(doc(db,"users",u.uid),snap=>{
       if(token!==epoch||snap.metadata?.hasPendingWrites)return;
       const before=allowed();selfData=snap.exists()?snap.data():null;
@@ -7068,6 +7076,105 @@ if(S.u&&S.view==="feed")render(true);
   if(S.u)render(true);
 })();
 // ===== NAPPAG NATOR END =====
+
+// ===== NAPPAG GUEST CHAT =====
+function guestError(e){
+  const c=String(e?.code||"");
+  if(c.includes("operation-not-allowed")||c.includes("admin-restricted-operation"))return "Guest sign-in is not enabled. The site owner must enable Anonymous authentication in Firebase.";
+  if(c.includes("resource-exhausted"))return "Firebase quota reached. Please try again after the quota resets.";
+  if(c.includes("permission-denied"))return "Guest access or posting was denied. Wait 15 seconds, or check the guest rules and suspension status.";
+  if(c.includes("too-many-requests"))return "Too many sign-in attempts. Please try again later.";
+  return "Could not complete the request. "+(c||"Check your connection.");
+}
+async function guestRoute(u){
+  const uid=u.uid, live=()=>auth.currentUser?.uid===uid&&auth.currentUser?.isAnonymous===true;
+  // Do not run any of the member-only account subscriptions for guests.
+  S.u=null;S.view="feed";S.board="n";S.arg=null;S.subArg=null;S.peer=null;S.q="";
+  gsubs.forEach(fn=>{try{fn();}catch{}});gsubs=[];U={};F={};C={};DMM={};
+  const exit=()=>signOut(auth).catch(e=>showToast(guestError(e)));
+  const back=()=>h("button",{type:"button",class:"btn",on:{click:exit}},"Exit guest mode");
+  const waiting=h("div",{class:"wrap"},logo(),h("section",{class:"card w"},h("h2",{},"Guest"),h("p",{class:"note"},"Connecting to General…"),back()));
+  mountRaw(waiting);
+  const ref=doc(db,"users",uid), name="Guest_"+uid;
+  let profile;
+  try{
+    const snap=await FBM[2].getDocFromServer(ref);
+    if(!live())return;
+    if(!snap.exists()){
+      profile={name,lower:name.toLowerCase(),role:"guest",banned:false};
+      await setDoc(ref,profile);
+    }else profile=snap.data();
+    if(!live())return;
+    if(profile.role!=="guest"||profile.banned===true){
+      mountRaw(h("div",{class:"wrap"},logo(),h("section",{class:"card w"},h("h2",{},"Guest access unavailable"),h("p",{},"This guest session cannot post."),back())));
+      return;
+    }
+  }catch(e){if(live())mountRaw(h("div",{class:"wrap"},logo(),h("section",{class:"card w"},h("h2",{},"Guest unavailable"),h("p",{class:"msg"},guestError(e)),back())));return;}
+  const label="Guest-"+uid.slice(-6), status=h("p",{class:"note",role:"status"},"Loading General…");
+  const messages=h("div",{class:"na-guest-messages"}), msg=h("textarea",{maxlength:"500",rows:"3",placeholder:"Write a message…","aria-label":"Your message"});
+  const send=h("button",{type:"submit",class:"btn pri"},"Send");
+  const feedback=h("p",{class:"msg",role:"status"},"");
+  const form=h("form",{class:"card w"},h("h2",{},"Write in General"),msg,
+    h("p",{class:"note"},"Up to 500 characters. One message every 15 seconds. Your message is visible to other users."),
+    send,feedback);
+  const panel=h("div",{class:"wrap"},logo(),
+    h("div",{class:"na-country-topbar"},h("div",{},h("h2",{},"General"),h("div",{class:"note"},label+" • Guest mode")),back()),
+    h("p",{class:"note"},"Chat with registered members without creating an email account. Create an account to use profiles, private messages, videos, games and NaToken."),
+    form,status,messages);
+  mountRaw(panel);
+  let stopped=false,unsub=null,sending=false,lastSent=profile.lastGuestPostAt?.toMillis?.()||0,interval=null,fallback=false;
+  const alive=()=>!stopped&&live();
+  function cooldown(){
+    const remaining=Math.max(0,Math.ceil((lastSent+15000-Date.now())/1000));
+    send.disabled=sending||remaining>0;
+    send.textContent=remaining>0?"Send ("+remaining+"s)":"Send";
+    if(!remaining&&interval!==null){clearInterval(interval);interval=null;}
+  }
+  function timer(){cooldown();if(send.disabled&&!sending&&interval===null)interval=setInterval(cooldown,1000);}
+  timer();
+  form.addEventListener("submit",async e=>{
+    e.preventDefault();if(!alive()||sending||Date.now()<lastSent+15000)return;
+    const body=msg.value.trim();if(!body||body.length>500){feedback.textContent="Enter a message up to 500 characters.";return;}
+    sending=true;send.disabled=true;feedback.textContent="Sending…";
+    try{
+      const p=doc(collection(db,"posts")),t=Date.now(),stamp=FBM[2].serverTimestamp(),batch=writeBatch(db);
+      batch.set(p,{b:"c_GENERAL",uid,subject:"",body,img:null,vid:null,likes:[],rc:0,t,bump:t,guest:true,guestAt:stamp});
+      batch.update(ref,{lastGuestPostAt:stamp,lastGuestPostId:p.id});
+      await batch.commit();
+      lastSent=Date.now();
+      if(alive()){msg.value="";feedback.textContent="Message sent.";}
+    }catch(e){if(alive())feedback.textContent=guestError(e);}
+    finally{sending=false;if(alive())timer();}
+  });
+  function subscribe(){
+    if(!alive())return;
+    const q=fallback?query(collection(db,"posts"),where("b","==","c_GENERAL"),limit(20)):
+      query(collection(db,"posts"),where("b","==","c_GENERAL"),orderBy("bump","desc"),limit(20));
+    unsub=onSnapshot(q,snap=>{
+      if(!alive())return;
+      const rows=snap.docs.map(d=>d.data()).sort((a,b)=>Number(b.bump||b.t||0)-Number(a.bump||a.t||0));
+      messages.replaceChildren();
+      for(const p of rows){
+        const id=typeof p.uid==="string"?p.uid:"";
+        const author=(p.guest===true?"Guest-":"Member-")+id.slice(-6);
+        const title=typeof p.subject==="string"?p.subject:"",body=typeof p.body==="string"?p.body:"";
+        const card=h("div",{class:"post"},h("div",{class:"meta"},h("b",{},author)," • ",tm(Number(p.t)||0)),
+          title?h("strong",{},title):null,h("div",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},body),
+          p.img||p.vid?h("div",{class:"note"},"Media attachment — sign in to view"):null);
+        messages.append(card);
+      }
+      status.textContent=rows.length?(fallback?"General · limited feed":"General · latest messages"):"No messages yet. Start the conversation.";
+    },e=>{
+      if(!alive())return;
+      if(!fallback&&e?.code==="failed-precondition"){fallback=true;unsub?.();subscribe();}
+      else {status.textContent=guestError(e);messages.replaceChildren();}
+    });
+  }
+  S.subs.push(()=>{stopped=true;unsub?.();if(interval!==null)clearInterval(interval);});
+  subscribe();
+}
+// ===== NAPPAG GUEST CHAT END =====
+
 
 
 })().catch(function (e) {
