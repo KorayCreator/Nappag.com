@@ -506,6 +506,14 @@ textarea{min-height:92px;resize:vertical}
 .na-guest-thread[hidden]{display:none}
 .na-guest-thread textarea,.na-guest-messages textarea{width:100%;min-height:68px}
 .na-guest-image{max-width:min(100%,520px);max-height:400px;object-fit:contain}
+/* Private moderation message and always-visible advertising controls */
+.na-ban-message{width:min(100%,620px);background:var(--box);border:1px solid var(--line);border-left:4px solid var(--head);border-radius:8px;padding:15px 16px;text-align:left}
+.na-ban-message strong{display:block;color:var(--head);margin-bottom:8px;font-size:16px}
+.na-ban-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.na-admin-fixed .na-mod-message-input{width:100%;min-height:92px;margin:5px 0}
+#naAdOpen{flex:none;white-space:nowrap;margin:0;font-weight:700;min-height:40px}
+.na-ad-quick{display:flex;justify-content:center;margin:4px 0 12px}
+.na-ad-quick button{min-height:44px;margin:0;width:min(100%,360px)}
 </style>
 </head>
 <body><div id="app">
@@ -2251,6 +2259,20 @@ const NA_BAN_ART = "data:image/webp;base64," + [
 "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"
 ].join("");
+// Ban state and its private moderation message are committed together.
+async function writeAccountModeration(uid,banned,message=""){
+  const actor=auth.currentUser?.uid;
+  if(!actor||S.u?.uid!==actor)throw Error("Sign in as a moderator.");
+  if(typeof uid!=="string"||!uid||uid==="dmEpLOArR6dMrU8JJDx2Wogk2LH2"||uid==="FtYXSs87jQYuzHztbNZ2JjHP1cr2")throw Error("This account is protected.");
+  const text=String(message||"").trim();
+  if(banned&&(!text||text.length>500))throw Error("Write a moderation message of 1–500 characters.");
+  const fs=FBM[2],batch=fs.writeBatch(db),note=doc(db,"na_moderation_messages",uid);
+  batch.update(doc(db,"users",uid),{banned:!!banned});
+  if(banned)batch.set(note,{text,by:actor,at:fs.serverTimestamp()});
+  else batch.delete(note);
+  await batch.commit();
+}
+
 function showAccountBan(u) {
   if (!u || auth.currentUser?.uid !== u.uid) return;
   S.u = null;
@@ -2260,15 +2282,27 @@ function showAccountBan(u) {
   gsubs = [];
   U = {}; F = {}; C = {}; DMM = {};
   const feedback = h("p", { class: "msg", role: "status" });
+  const moderatorText=h("p",{role:"status","aria-live":"polite"},"Loading moderation message…");
   mountRaw(h("main", { class: "na-ban-screen", role: "main", "aria-labelledby":"na-ban-title" },
     h("img", { class: "na-ban-art", src: NA_BAN_ART, alt: "You are banned", width: "1344", height: "756" }),
     h("h1", { id:"na-ban-title", class:"na-ban-title" }, "Account suspended"),
     h("p", { class: "na-ban-text" }, "Your access to NAPPAG has been suspended by a moderator. You cannot use this account until the suspension is lifted."),
+    h("section",{class:"na-ban-message"},h("strong",{},"Moderation Message:"),moderatorText),
     h("div", { class:"na-ban-actions" },
       h("button", { type:"button", class:"btn", on:{ click:()=>signOut(auth).catch(e=>feedback.textContent=E(e)) } }, "Sign out"),
       h("button", { type:"button", class:"btn", on:{ click:()=>location.reload() } }, "Check status")
     ), feedback
   ));
+  // This note is not in the public profile. Only the account and authorized
+  // moderators can read its dedicated document.
+  FBM[2].getDocFromServer(doc(db,"na_moderation_messages",u.uid)).then(snap=>{
+    if(auth.currentUser?.uid!==u.uid||!moderatorText.isConnected)return;
+    const text=snap.exists()?snap.data().text:"";
+    moderatorText.textContent=typeof text==="string"&&text.trim()?text:"No moderation message was provided.";
+  }).catch(e=>{
+    if(auth.currentUser?.uid===u.uid&&moderatorText.isConnected)
+      moderatorText.textContent="Unable to load the moderation message. Use Check status to try again.";
+  });
 }
 
 async function route(u, msg) {
@@ -3824,7 +3858,9 @@ adminApproved: !adm
                   on: {
                     click: async () => {
                       try {
-                        await updateDoc(doc(db, "users", uid), { banned: !banned });
+                        const reason=banned?"":prompt("Moderation Message (1–500 characters):","");
+                        if(reason===null)return;
+                        await writeAccountModeration(uid,!banned,reason);
                         msg.className = "msg ok";
                         msg.textContent = (prof.name || uid) + (banned ? " suspension lifted." : " account suspended.");
                       } catch (x) {
@@ -5686,7 +5722,7 @@ profileView = function (main) {
     stopSelf();const token=++generation;
     selfUid=u?.uid||"";selfProfile=undefined;
     if(!u||u.isAnonymous)return;
-    stopSelf=onSnapshot(doc(db,"users",u.uid),snap=>{
+    stopSelf=onSnapshot(doc(db,"users",u.uid),{includeMetadataChanges:true},snap=>{
       if(token!==generation||snap.metadata?.hasPendingWrites)return;
       const old=isAdminUid(u.uid);
       selfProfile=snap.exists()?snap.data():null;
@@ -5718,7 +5754,7 @@ profileView = function (main) {
     if(!uid)throw Error("User not found.");
     return {uid,ref:doc(db,"users",uid)};
   }
-  async function runAction(action,name,amountValue){
+  async function runAction(action,name,amountValue,moderationMessage){
     if(!canModerate())throw Error("You are not an administrator.");
     if(["grant","revoke","verify","unverify","mint","ad-left","ad-right"].includes(action)&&!canManage())
       throw Error("This operation is restricted to authorized primary administrators.");
@@ -5741,9 +5777,11 @@ profileView = function (main) {
     const suspension=action==="ban"||action==="unban";
     let selected=null;
     if(suspension){
-      const value=String(name||"").trim().toLowerCase();
-      const matches=Object.entries(U).filter(([id,p])=>p&&String(p.lower||p.name||"").toLowerCase()===value);
+      const raw=String(name||"").trim(),value=raw.toLowerCase();
+      const matches=Object.entries(U).filter(([id,p])=>p&&(id===raw||String(p.lower||p.name||"").toLowerCase()===value||(p.role==="guest"&&("guest-"+id.slice(-6)).toLowerCase()===value)));
+      if(matches.length>1)throw Error("More than one matching account. Enter the full UID.");
       if(matches.length===1)selected={uid:matches[0][0],ref:doc(db,"users",matches[0][0])};
+      else if(/^[A-Za-z0-9]{21,128}$/.test(raw))selected={uid:raw,ref:doc(db,"users",raw)};
     }
     const {uid,ref}=selected||await target(name,action==="mint");
     if(["grant","revoke","ban","unban"].includes(action)&&protectedUid(uid))
@@ -5755,14 +5793,16 @@ profileView = function (main) {
       amount=Number(amountValue);
       if(!Number.isSafeInteger(amount)||amount<=0)throw Error("Enter a positive whole number.");
     }
+    const banMessage=String(moderationMessage||"").trim();
+    if(action==="ban"&&(!banMessage||banMessage.length>500))throw Error("Write a moderation message of 1–500 characters.");
     if(!confirm((name.trim()||"Your account")+" — "+label+(suspension?" (UID: "+uid+")":action==="mint"?" ("+amount.toLocaleString("en-US")+")":"")+"?"))return null;
     if(suspension){
-      // One write, no transaction/read retry loop. Firestore checks protected
+      // One atomic batch, no transaction/read retry loop. Firestore checks protected
       // accounts, approved-admin restrictions, and the caller's permissions.
       if(!canModerate())throw Error("You are not an administrator.");
       if(!canManage()&&U[uid]?.adminApproved===true)
         throw Error("Only primary administrators may change an approved admin’s suspension.");
-      await updateDoc(ref,{banned:action==="ban"});
+      await writeAccountModeration(uid,action==="ban",banMessage);
       if(U[uid])U[uid]={...U[uid],banned:action==="ban"};
       if(adminRefreshLocal)adminRefreshLocal("users");
       return label+": operation completed.";
@@ -5805,14 +5845,17 @@ profileView = function (main) {
     obs.observe(main,{childList:true,subtree:true});
     S.subs.push(()=>obs.disconnect());
 
-    const username=h("input",{type:"text",placeholder:"Username (blank for your own NaToken account)",autocomplete:"off"});
+    const username=h("input",{type:"text",placeholder:"Username or UID (for suspensions)",autocomplete:"off"});
     const amount=h("input",{type:"number",min:"1",step:"1",value:"1000",inputmode:"numeric"});
+    const moderation=h("textarea",{class:"na-mod-message-input",maxlength:"500",rows:"3",placeholder:"Explain why this account is suspended…","aria-label":"Moderation Message"});
     const status=h("div",{class:"msg",role:"status"});
     const tools=h("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:10px 0"});
     const card=h("section",{class:"card w na-admin-fixed"},
       h("h2",{},"Admin Actions & Permissions"),
       h("div",{class:"note"},canManage()?"Primary management controls enabled.":"Moderation controls enabled."),
       h("label",{},"Target user"),username,
+      h("label",{},"Moderation Message"),moderation,
+      h("p",{class:"note"},"Required for Suspend. This message is shown privately to the suspended account until Unsuspend."),
       canManage()?h("label",{},"NaToken amount"):null,canManage()?amount:null,tools,status);
     let working=false;
     const specs=[["ban","Suspend"],["unban","Unsuspend"]];
@@ -5825,7 +5868,8 @@ profileView = function (main) {
         for(const btn of tools.querySelectorAll("button"))btn.disabled=true;
         status.textContent="Waiting for Firebase approval…";
         try{
-          const result=await runAction(action,username.value,amount.value);
+          const result=await runAction(action,username.value,amount.value,moderation.value);
+          if(result&&action==="ban")moderation.value="";
           status.textContent=result||"Operation cancelled.";
           if(result)toast(result);
         }catch(e){
@@ -6325,12 +6369,16 @@ profileView = function (main) {
   async function payAndPublish(side, image, title, price) {
     const uid=S.u?.uid;
     if(!uid || uid!==auth.currentUser?.uid) throw Error("Sign in first.");
-    if(uid===BANK) throw Error("NAPPAG cannot pay its own account.");
     if(!sides.includes(side) || !validPhoto(image) || typeof title!=="string" || title.length<1 || title.length>60) throw Error("Invalid advertisement details.");
     const buyer=doc(db,"users",uid), bank=doc(db,"users",BANK);
     if(!Number.isSafeInteger(price)||price<MIN_PRICE)throw Error("Enter a valid whole-number bid.");
     const slot=doc(db,COL,side);
     const order=doc(collection(db,"na_ad_order_ids")).id;
+    if(uid===BANK){
+      if(price!==MIN_PRICE)throw Error("Official ads use the starting bid.");
+      await setDoc(slot,{buyer:uid,title,image,order,created:fs.serverTimestamp(),price:MIN_PRICE});
+      return;
+    }
     const batch=fs.writeBatch(db);
     batch.set(slot,{buyer:uid,title,image,order,created:fs.serverTimestamp(),price});
     batch.update(buyer,{naTokens:fs.increment(-price),lastNaAdOrder:order,lastNaAdSide:side});
@@ -6343,36 +6391,42 @@ profileView = function (main) {
     overlay?.remove();overlay=null;
   }
   function openDialog(side="left"){
+    if(overlay&&!overlay.isConnected)overlay=null;
     if(overlay || !S.u)return;
-    if(S.u.uid===BANK){showToast("The NAPPAG payment account cannot purchase its own ad.");return;}
-    const owner=S.u.uid;
+    const owner=S.u.uid, official=owner===BANK;
+    if(official&&slots[side]&&sides.some(s=>ready[s]&&!slots[s]))side=sides.find(s=>ready[s]&&!slots[s]);
     const select=el("select",{"aria-label":"Ad slot"},
       ...sides.map(s=>el("option",{value:s},sideName(s)+" slot"+(ready[s]?" — minimum "+fmt(minimumBid(slots[s]))+" NT":" — checking"))));
     select.value=side;
     const bid=el("input",{type:"number",min:String(minimumBid(slots[side])),step:"1",inputmode:"numeric","aria-label":"Bid in NaToken"});
     bid.value=String(minimumBid(slots[side]));
     const priceNote=el("p",{class:"note"});
-    function updateBid(reset=true){const minimum=minimumBid(slots[select.value]);bid.min=String(minimum);if(reset||Number(bid.value)<minimum)bid.value=String(minimum);priceNote.textContent=ready[select.value]?"Minimum bid: "+fmt(minimum)+" NaToken.":(slotErrors[select.value]||"Checking slot availability…");}
+    function updateBid(reset=true){
+      const minimum=minimumBid(slots[select.value]);bid.min=String(minimum);
+      if(official){bid.value=String(MIN_PRICE);bid.readOnly=true;priceNote.textContent=ready[select.value]?(slots[select.value]?"This slot is occupied. Select an empty slot.":"Official banner: no payment, starting bid 10,000 NaToken."):(slotErrors[select.value]||"Checking slot availability…");return;}
+      if(reset||Number(bid.value)<minimum)bid.value=String(minimum);priceNote.textContent=ready[select.value]?"Minimum bid: "+fmt(minimum)+" NaToken.":(slotErrors[select.value]||"Checking slot availability…");
+    }
     select.addEventListener("change",updateBid);updateBid();
     const title=el("input",{type:"text",maxlength:"60",placeholder:"Ad title",autocomplete:"off"});
     const file=el("input",{type:"file",accept:"image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"});
     const preview=el("img",{class:"na-ad-preview",alt:"Ad preview",hidden:""});
     const status=el("p",{class:"note",role:"status"});
     let image="", preparing=false, revision=0;
-    const purchase=button("Pay bid and publish",async()=>{
+    const purchase=button(official?"Publish official banner":"Pay bid and publish",async()=>{
       if(busy || preparing || S.u?.uid!==owner)return;
       const s=select.value, name=title.value.trim();
       const price=Number(bid.value), minimum=minimumBid(slots[s]);
       if(!ready[s]){status.textContent=slotErrors[s]||"This slot is loading. Use Refresh slot.";return;}
-      if(!Number.isSafeInteger(price)||price<minimum){status.textContent="Bid at least "+fmt(minimum)+" NaToken.";return;}
+      if(official&&slots[s]){status.textContent="Official banners can only be placed in empty slots.";return;}
+      if(!official&&(!Number.isSafeInteger(price)||price<minimum)){status.textContent="Bid at least "+fmt(minimum)+" NaToken.";return;}
       if(!name || !image){status.textContent="Add a title and an image.";return;}
       const displayed=U[owner]?.naTokens;
-      if(Number.isSafeInteger(displayed)&&displayed<price){status.textContent="Insufficient NaToken balance.";return;}
-      if(!confirm(sideName(s)+" ad slot: pay "+fmt(price)+" NaToken to NAPPAG? Your banner stays until a higher bid replaces it or a moderator removes it. No automatic refund."))return;
+      if(!official&&Number.isSafeInteger(displayed)&&displayed<price){status.textContent="Insufficient NaToken balance.";return;}
+      if(!confirm(official?("Publish the official NAPPAG banner in the empty "+sideName(s)+" slot? A higher paid bid may replace it."):(sideName(s)+" ad slot: pay "+fmt(price)+" NaToken to NAPPAG? Your banner stays until a higher bid replaces it or a moderator removes it. No automatic refund.")))return;
       busy=true;purchase.disabled=true;status.textContent="Processing payment and publishing…";
       try{
         await payAndPublish(s,image,name,price);
-        busy=false;closeDialog();showToast("Ad published! "+fmt(price)+" NaToken transferred to NAPPAG.");
+        busy=false;closeDialog();showToast(official?"Official NAPPAG banner published.":"Ad published! "+fmt(price)+" NaToken transferred to NAPPAG.");
       }catch(e){
         const code=String(e?.code||"");
         status.textContent=code.includes("resource-exhausted")?"Firebase quota reached. No confirmed payment. Try again after the daily limit resets.":code.includes("permission-denied")?"Payment rejected. Check your balance, current bid, payment account and Firestore rules. Use Refresh slot before retrying.":e.code?E(e):(e.message||"Operation failed.");
@@ -6403,9 +6457,9 @@ profileView = function (main) {
       finally{refresh.disabled=false;}
     });
     const panel=el("section",{class:"na-ad-dialog",role:"dialog","aria-modal":"true","aria-label":"Publish an ad"},
-      el("h2",{},"Publish an ad"),
-      el("p",{class:"note"},"Minimum 10,000 NaToken. Your ad stays until a strictly higher bid replaces it. Payments go to NAPPAG. No automatic refunds; moderators may remove rule-breaking ads."),
-      el("p",{class:"note"},"Actual wallet balance: "+Number(U[owner]?.naTokens||0).toLocaleString("en-US")+" NaToken"),
+      el("h2",{},official?"Publish official NAPPAG banner":"Publish an ad"),
+      el("p",{class:"note"},official?"Choose an empty slot. The NAPPAG payment account does not pay itself. A higher paid bid can replace the official banner.":"Minimum 10,000 NaToken. Your ad stays until a strictly higher bid replaces it. Payments go to NAPPAG. No automatic refunds; moderators may remove rule-breaking ads."),
+      official?null:el("p",{class:"note"},"Actual wallet balance: "+Number(U[owner]?.naTokens||0).toLocaleString("en-US")+" NaToken"),
       el("label",{},"Ad slot",select),el("label",{},"Your bid (NaToken)",bid),priceNote,refresh,el("label",{},"Title",title),
       el("label",{},"Banner image (JPG, PNG, WEBP)",file),preview,status,
       el("div",{class:"na-ad-actions"},button("Cancel",closeDialog),purchase));
@@ -6429,7 +6483,7 @@ profileView = function (main) {
         }));
       }else{
         card.append(el("div",{class:"na-ad-empty"},el("b",{},ready[side]?"Ad slot available":(slotErrors[side]||"Loading…")),el("span",{},"Starting bid: 10,000 NaToken")));
-        if(S.u.uid!==BANK)card.append(button(ready[side]?"Advertise":"Check slot",()=>openDialog(side),"btn pri"));
+        card.append(button(ready[side]?"Advertise":"Check slot",()=>openDialog(side),"btn pri"));
       }
       host.replaceChildren(card);
     }
@@ -6442,7 +6496,7 @@ profileView = function (main) {
     if(overlay){overlay.remove();overlay=null;}
     if(!uid)return;
     for(const side of sides){
-      subscriptions.push(fs.onSnapshot(doc(db,COL,side),snap=>{
+      subscriptions.push(fs.onSnapshot(doc(db,COL,side),{includeMetadataChanges:true},snap=>{
         if(epoch!==token)return;
         if(snap.metadata?.hasPendingWrites)return;
         slots[side]=snap.exists()?snap.data():null;ready[side]=true;slotErrors[side]="";paint();
@@ -6455,10 +6509,13 @@ profileView = function (main) {
     if(!S.u)return;
     bind(S.u.uid);
     const nav=app.querySelector(":scope > .top");
-    if(nav&&S.u.uid!==BANK&&!nav.querySelector("#naAdOpen")){const b=button("Advertise",()=>openDialog(),"btn pri");b.id="naAdOpen";nav.append(b);}
+    if(nav&&!nav.querySelector("#naAdOpen")){const b=button("Advertise",()=>openDialog(),"btn pri");b.id="naAdOpen";nav.prepend(b);}
     if(!app.querySelector(":scope > .na-ad-grid")){
       const main=app.querySelector(":scope > .wrap"), wallet=app.querySelector(":scope > .natoken-side");
       if(main){
+        const adShortcut=el("div",{class:"na-ad-quick"},button("Advertise",()=>openDialog(),"btn pri"));
+        const header=main.querySelector(".logo.na-mascot-header");
+        if(header)header.after(adShortcut);else main.prepend(adShortcut);
         const left=el("aside",{class:"na-ad-rail na-ad-left","aria-label":"Left ad"});
         const right=el("aside",{class:"na-ad-rail na-ad-right","aria-label":"Right ad"});
         const grid=el("div",{class:"na-ad-grid"});
