@@ -515,6 +515,12 @@ textarea{min-height:92px;resize:vertical}
 .na-ad-quick{display:flex;justify-content:center;margin:4px 0 12px}
 .na-ad-quick button{min-height:44px;margin:0;width:min(100%,360px)}
 </style>
+<style>
+.na-user-country{display:inline-block;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:1.1em;line-height:1;vertical-align:middle;white-space:nowrap;font-weight:400}
+.na-user-country:empty{display:none}
+.na-country-settings{border-top:1px solid var(--line,#ddd);margin:14px 0;padding-top:12px}
+.na-country-settings .btn{margin-top:8px}
+</style>
 </head>
 <body><div id="app">
   <div style="
@@ -1191,7 +1197,7 @@ function openShortsMode(startSrc) {
     stage.textContent = "";
     const card = h("div", { class: "shorts-card" });
     card.append(
-      h("div", { class: "meta", style: "color:#e2e6f0" }, item.uid ? [avEl(item.uid, 18), " ", h("b", {}, uname(item.uid)), " • "] : null, h("span", {}, item.title || "Video"))
+      h("div", { class: "meta", style: "color:#e2e6f0" }, item.uid ? [avEl(item.uid, 18), " ", h("b", {}, uname(item.uid), " ",naCountryBadge(item.uid)), " • "] : null, h("span", {}, item.title || "Video"))
     );
 
     const info = parseEmbedUrl(item.src);
@@ -1404,6 +1410,51 @@ function avEl(uid, sz) {
   );
 }
 
+// ===== NAPPAG PROFILE COUNTRY FLAG =====
+function naCountryInfo(code) {
+  return NAPPAG_COUNTRY_CATALOG.find(c => c.code === code) || null;
+}
+function naCountryPaint(el,code) {
+  const c=naCountryInfo(code);
+  el.textContent=c?c.flag:"";
+  if(c){el.title=c.name;el.setAttribute("aria-label",c.name);el.setAttribute("role","img");}
+  else{el.removeAttribute("title");el.removeAttribute("aria-label");el.removeAttribute("role");}
+}
+function naCountryBadge(uid, explicitCode) {
+  const el=h("span",{class:"na-user-country","data-na-country-uid":String(uid||"")});
+  naCountryPaint(el,explicitCode===undefined?U[uid]?.naCountry:explicitCode);
+  return el;
+}
+function refreshNaCountryBadges(root=document) {
+  root.querySelectorAll(".na-user-country[data-na-country-uid]").forEach(el=>naCountryPaint(el,U[el.dataset.naCountryUid]?.naCountry));
+}
+function naCountrySettings(uid,current,onSaved) {
+  const select=h("select",{"aria-label":"Profile country",style:"width:100%;max-width:100%;min-height:42px"},h("option",{value:""},"No flag"),...NAPPAG_COUNTRY_CATALOG.map(c=>h("option",{value:c.code},c.flag+" "+c.name)));
+  select.value=naCountryInfo(current)?current:"";
+  const preview=h("span",{class:"na-user-country"});naCountryPaint(preview,select.value);
+  select.addEventListener("change",()=>naCountryPaint(preview,select.value));
+  const feedback=h("p",{class:"msg",role:"status","aria-live":"polite"});
+  const save=h("button",{type:"button",class:"btn pri"},"Save country");
+  let saved=select.value;
+  save.addEventListener("click",async()=>{
+    if(auth.currentUser?.uid!==uid||save.disabled)return;
+    const code=select.value;
+    if(code!==""&&!naCountryInfo(code))return;
+    if(code===saved){feedback.textContent="Country already saved.";return;}
+    save.disabled=true;select.disabled=true;feedback.textContent="Saving…";
+    try{
+      await updateDoc(doc(db,"users",uid),{naCountry:code});
+      saved=code;
+      if(auth.currentUser?.uid!==uid)return;
+      if(U[uid])U[uid].naCountry=code;
+      onSaved?.(code);
+      feedback.textContent="Country saved.";
+    }catch(e){feedback.textContent=E(e);}
+    finally{save.disabled=false;select.disabled=false;}
+  });
+  return h("section",{class:"na-country-settings"},h("label",{},"Profile country ",preview),
+    h("p",{class:"note"},"Choose the flag shown beside your username. Optional and self-selected."),select,save,feedback);
+}
 const uname = u => U[u]?.role==="guest" ? "Guest-"+u.slice(-6) : (U[u] || {}).name || "Unknown";
 const ulink = u => {
   const cos = getUserCosmetics(u);
@@ -1412,7 +1463,7 @@ const ulink = u => {
   return h(
     "span",
     { "data-na-clan-user":u, style: "display:inline-flex;align-items:center;gap:5px;vertical-align:baseline;flex-wrap:wrap" },
-    h("a", { class: "n" + (fCls ? " " + fCls : ""), on: { click: () => go("profile", u) } }, uname(u)),
+    h("a", { class: "n" + (fCls ? " " + fCls : ""), on: { click: () => go("profile", u) } }, uname(u)), naCountryBadge(u),
     bLbl ? h("span", { class: "badge ntk", style: "margin-left:0" }, bLbl) : null,
     clanBadge(u)
   );
@@ -2275,6 +2326,7 @@ async function writeAccountModeration(uid,banned,message=""){
 
 function showAccountBan(u) {
   if (!u || auth.currentUser?.uid !== u.uid) return;
+  window.__napCloseDiscover?.();
   S.u = null;
   S.view = "feed";
   document.querySelectorAll(".na-ad-overlay").forEach(el=>el.remove());
@@ -2353,6 +2405,7 @@ async function route(u, msg) {
     gsubs.push(onSnapshot(query(collection(db, "users"), limit(500)), q => {
       U = {};
       q.docs.forEach(d => { U[d.id] = d.data(); });
+      refreshNaCountryBadges();
       if (S.u) {
         const sv = document.getElementById("sideNaTokenVal");
         if (sv) sv.textContent = getNaTokens(S.u.uid) + " NaToken";
@@ -2492,7 +2545,7 @@ function render(soft) {
     canInstallPwa ? h("button", { type: "button", class: "lk", style: "font-weight:700;color:var(--head)", on: { click: triggerPwaInstall } }, "Install") : null,
     h("span", { class: "sp" }),
     avEl(u.uid, 22),
-    h("span", {}, uname(u.uid)),
+    h("span", {}, uname(u.uid), " ", naCountryBadge(u.uid)),
     h("span", { class: "badge ntk" }, getNaTokens(u.uid) + " NaToken"),
     adm ? h("span", { class: "badge adm" }, "ADMIN") : null,
     h("button", {
@@ -2691,7 +2744,7 @@ function shopView(main) {
         "div",
         { class: "meta" },
         avEl(uid, 22),
-        h("span", { class: "n" + (prevFontCls ? " " + prevFontCls : "") }, uname(uid)),
+        h("span", { class: "n" + (prevFontCls ? " " + prevFontCls : "") }, uname(uid)), naCountryBadge(uid),
         prevBadgeLbl ? h("span", { class: "badge ntk", style: "margin-left:0" }, prevBadgeLbl) : null,
         h("span", { class: "note" }, "• now")
       ),
@@ -2819,13 +2872,21 @@ function postForm(label, subj, onSend) {
   const vfile = h("input", { type: "file", accept: "video/mp4,video/webm,video/ogg,video/*" });
   const vurl = h("input", { type: "url", placeholder: "Optional video or YouTube/Vimeo link" });
   const err = h("div", { class: "msg" });
-
+  const pollQuestion=h("input",{type:"text",maxlength:"120",placeholder:"Poll question"});
+  const pollOptions=Array.from({length:4},(_,i)=>h("input",{type:"text",maxlength:"60",placeholder:"Option "+(i+1)+(i>=2?" (optional)":"")}));
+  const pollDetails=h("details",{style:"margin:6px 0"},h("summary",{},"Add a poll (optional)"),pollQuestion,...pollOptions);
   const btn = h("button", {
     type: "button",
     class: "btn pri",
     on: {
       click: async () => {
         const b = txt.value.trim();
+        let poll=null;
+        if(subj&&(pollQuestion.value.trim()||pollOptions.some(o=>o.value.trim()))){
+          const q=pollQuestion.value.trim(),options=pollOptions.map(o=>o.value.trim()).filter(Boolean);
+          if(!q||options.length<2||new Set(options).size!==options.length){err.textContent="Enter a poll question and 2–4 different options.";return;}
+          poll={q,options};
+        }
         const rawVurl = vurl.value.trim();
         err.className = "msg";
 
@@ -2848,7 +2909,7 @@ function postForm(label, subj, onSend) {
           vid = parsed.src;
         }
 
-        if (!b && !(file.files && file.files[0]) && !vid) {
+        if (!b && !(file.files && file.files[0]) && !vid && !poll) {
           err.textContent = "Write something or add an image or video.";
           return;
         }
@@ -2864,13 +2925,14 @@ function postForm(label, subj, onSend) {
           return;
         }
         try {
-          await onSend({ subject: sub.value.trim(), body: b, img, vid });
+          await onSend({ subject: sub.value.trim(), body: b, img, vid, poll });
           await rewardMessageNaTokens(MESSAGE_TOKEN_REWARD);
           txt.value = "";
           sub.value = "";
           file.value = "";
           vfile.value = "";
           vurl.value = "";
+          pollQuestion.value="";pollOptions.forEach(o=>o.value="");pollDetails.open=false;
         } catch (x) {
           err.textContent = E(x);
         }
@@ -2886,6 +2948,7 @@ function postForm(label, subj, onSend) {
     h("b", {}, "Comment"), txt,
     h("b", {}, "Image"), file,
     h("b", {}, "Video"), h("div", {}, vfile, h("div", { style: "margin-top:4px" }, vurl), h("div", { class: "note" }, "Direct uploads are limited to about 2.4 MB; paste a link for longer videos.")),
+    subj ? h("b",{},"Poll") : null, subj ? pollDetails : null,
     h("span"),
     h("div", {}, btn, err)
   );
@@ -2910,7 +2973,7 @@ function postEl(id, p, isOp, onNo, opts = {}) {
       { class: "meta" },
       avEl(p.uid, 20), " ",
       p.subject ? [h("span", { class: "s" }, p.subject), " "] : null,
-      (p.guest===true) ? h("span",{class:"n"},"Guest-"+String(p.uid||"").slice(-6)) : ulink(p.uid), " ",
+      (p.guest===true) ? h("span",{class:"n"},"Guest-"+String(p.uid||"").slice(-6)," ",naCountryBadge(p.uid)) : ulink(p.uid), " ",
       isAdminUid(p.uid) ? h("span", { class: "badge adm" }, "ADMIN") : null, " ",
       tm(p.t), " ",
       h("span", { class: "no", on: { click: () => onNo && onNo(id) } }, "No." + id.slice(-6))
@@ -2989,6 +3052,7 @@ function feedView(main) {
       b: S.board,
       uid: S.u.uid,
       subject: d.subject,
+      ...(d.poll?{naPoll:d.poll,naVotes:{}}:{}),
       body: d.body,
       img: d.img,
       vid: d.vid || null,
@@ -3555,6 +3619,7 @@ function communityView(main) {
         cid,
         uid: S.u.uid,
         subject: d.subject,
+        ...(d.poll?{naPoll:d.poll,naVotes:{}}:{}),
         body: d.body,
         img: d.img,
         vid: d.vid || null,
@@ -4112,7 +4177,7 @@ function profileView(main) {
       h(
         "div",
         {},
-        h("b", { class: "meta" }, h("span", { class: "n" }, u.name)),
+        h("b", { class: "meta" }, h("span", { class: "n" }, u.name), " ", naCountryBadge(uid)),
         isAdminUid(uid) ? [" ", h("span", { class: "badge adm" }, "ADMIN")] : null,
         h("div", {}, getNaTokens(uid) + " NaToken"),
         h("div", {}, c[0] + " followers, " + c[1] + " following"),
@@ -4183,7 +4248,7 @@ function profileView(main) {
       }, "Save")
     );
 
-    card.append(avatarCatalog(uid, msg));
+    card.append(naCountrySettings(uid,u.naCountry,()=>refreshNaCountryBadges()),avatarCatalog(uid, msg));
 
     if (pwUser(S.u)) {
       const op = h("input", { type: "password", autocomplete: "current-password", id: "op" });
@@ -4290,7 +4355,7 @@ function dmView(main) {
       q.docs.forEach(d => {
         const m = d.data();
         const mine = m.from === S.u.uid;
-        const row = h("div", {}, h("span", { class: "meta" }, tm(m.t) + " "), h("b", { class: mine ? "n" : "s" }, (mine ? "You" : uname(m.from)) + ": "), m.body);
+        const row = h("div", {}, h("span", { class: "meta" }, tm(m.t) + " "), h("b", { class: mine ? "n" : "s" }, (mine ? "You" : uname(m.from)), " ", naCountryBadge(m.from), ": "), m.body);
         if (mine) {
           row.append(" ", h("button", {
             type: "button",
@@ -4320,7 +4385,7 @@ function dmView(main) {
       const p = users.find(x => x !== S.u.uid);
       if (!p) return;
       list.append(
-        h("div", { style: "margin:5px 0" }, avEl(p, 20), " ", h("a", { class: p === S.peer ? "n on" : "", on: { click: () => open(p) } }, uname(p)), h("div", { class: "note" }, (m.last || "").slice(0, 32)))
+        h("div", { style: "margin:5px 0" }, avEl(p, 20), " ", h("a", { class: p === S.peer ? "n on" : "", on: { click: () => open(p) } }, uname(p)), " ", naCountryBadge(p), h("div", { class: "note" }, (m.last || "").slice(0, 32)))
       );
     });
     if (!metas.length) list.append(h("p", { class: "note" }, "No chats yet."));
@@ -6935,7 +7000,7 @@ function countryFeed(main,c){
   // geçilse bile gönderi yanlış akışa gitmez.
   if(currentUid()!==actor)throw Error("Session changed. Please sign in again.");
   const t=Date.now();
-  await addDoc(collection(db,"posts"),{b:board,uid:actor,subject:d.subject,body:d.body,img:d.img,vid:d.vid||null,likes:[],rc:0,t,bump:t});
+  await addDoc(collection(db,"posts"),{b:board,uid:actor,subject:d.subject,...(d.poll?{naPoll:d.poll,naVotes:{}}:{}),body:d.body,img:d.img,vid:d.vid||null,likes:[],rc:0,t,bump:t});
  });
  let rows=[],loaded=false,limited=false;
  const search=el("input",{type:"search",placeholder:"Search posts in this country…","aria-label":"Search country feed",value:S.q||""});
@@ -7632,7 +7697,7 @@ const NAPPAG_FACE_CATALOG = [{"id":"smirk","en":"Smirk","tr":"Sırıtan","src":"
     const form=postForm("Post",true,async d=>{
       if(S.u?.uid!==actor||auth.currentUser?.uid!==actor)throw Error("Session changed. Please sign in again.");
       const time=Date.now();
-      await addDoc(collection(db,"posts"),{b:BOARD,uid:actor,subject:d.subject,body:d.body,img:d.img||null,vid:d.vid||null,likes:[],rc:0,t:time,bump:time});
+      await addDoc(collection(db,"posts"),{b:BOARD,uid:actor,subject:d.subject,...(d.poll?{naPoll:d.poll,naVotes:{}}:{}),body:d.body,img:d.img||null,vid:d.vid||null,likes:[],rc:0,t:time,bump:time});
     });
     let rows=[],loaded=false,limited=false;
     function draw(){
@@ -7795,7 +7860,7 @@ const NAPPAG_FACE_CATALOG = [{"id":"smirk","en":"Smirk","tr":"Sırıtan","src":"
       idx=Math.max(0,Math.min(idx,list.length-1));
       if(!list.length){stage.append(h("div",{class:"nt-empty"},h("h2",{},"Nator"),h("p",{},failed|| (loading?"Loading videos…":"No videos yet. Share the first one.")),btn("Upload a video",()=>{composing=true;draw();},true)));return;}
       const p=list[idx],m=media(p.src);selected=p.src;
-      const caption=h("div",{class:"nt-caption"},h("strong",{},p.uid?uname(p.uid):"Video"),p.title?h("p",{},p.title):null,p.body?h("p",{},p.body):null);
+      const caption=h("div",{class:"nt-caption"},h("strong",{},p.uid?uname(p.uid):"Video",p.uid?[" ",naCountryBadge(p.uid)]:null),p.title?h("p",{},p.title):null,p.body?h("p",{},p.body):null);
       if(m.link&&m.type!=="link")caption.append(sourceLink(m));
       if(p.id&&p.nator)caption.append(h("button",{type:"button",class:"nt-btn",style:"margin-left:8px",on:{click:()=>{closeShortsMode();go("thread",p.id);}}},"Open post"));
       stage.append(h("div",{class:"nt-player"},player(m)),caption);
@@ -7924,8 +7989,9 @@ async function guestRoute(u){
   const thread=h("section",{class:"card w na-guest-thread",hidden:""});
   let replyInput=null,replyButton=null,replyFeedback=null;
   const panel=h("div",{class:"wrap"},logo(),
-    h("div",{class:"na-country-topbar"},h("div",{},heading,h("div",{class:"note"},label+" • Guest mode")),back()),
-    h("div",{class:"card w na-guest-country"},h("label",{},"Community Chat"),select),
+    h("div",{class:"na-country-topbar"},h("div",{},heading,h("div",{class:"note"},label," ",naCountryBadge(uid,profile.naCountry||"")," • Guest mode")),back()),
+    h("div",{class:"card w na-guest-country"},h("label",{},"Community Chat"),select,
+      naCountrySettings(uid,profile.naCountry,code=>{profile.naCountry=code;panel.querySelectorAll(".na-user-country[data-na-country-uid]").forEach(el=>{if(el.dataset.naCountryUid===uid)naCountryPaint(el,code);});})),
     form,thread,status,messages);
   mountRaw(panel);
   function cooldown(){
@@ -7967,8 +8033,9 @@ async function guestRoute(u){
     const user=typeof p.uid==="string"?p.uid:"",author=(p.guest===true?"Guest-":"Member-")+user.slice(-6);
     const title=typeof p.subject==="string"?p.subject:"",bodyText=typeof p.body==="string"?p.body:"";
     const media=typeof p.img==="string"&&p.img.length<=960000&&/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(p.img)?h("img",{class:"pimg na-guest-image",src:p.img,alt:"Attached image",loading:"lazy",decoding:"async"}):null;
-    return h("div",{class:"post"},h("div",{class:"meta"},h("b",{},author)," • ",tm(Number(p.t)||0)," • No."+id.slice(-6)),
+    return h("div",{class:"post"},h("div",{class:"meta"},h("b",{},author),user===uid?[" ",naCountryBadge(uid,profile.naCountry||"")]:null," • ",tm(Number(p.t)||0)," • No."+id.slice(-6)),
       title?h("strong",{},title):null,h("div",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},bodyText),media,
+      p.naPoll&&typeof p.naPoll.q==="string"&&Array.isArray(p.naPoll.options)&&p.naPoll.options.length<=4?h("div",{class:"nd-poll"},h("strong",{},p.naPoll.q),...p.naPoll.options.map((o,i)=>h("p",{},String(o).slice(0,60)+" — "+Object.values(p.naVotes||{}).filter(v=>v===i).length+" votes")),h("p",{class:"note"},"Sign in to vote.")):null,
       p.vid?h("div",{class:"note"},"Video attachment — sign in to play"):null);
   }
   function openThread(pid,p){
@@ -8051,6 +8118,348 @@ async function guestRoute(u){
 // ===== NAPPAG GUEST CHAT END =====
 
 
+
+// ===== NAPPAG DISCOVER =====
+(function installNaDiscover(){
+"use strict";
+const fs=()=>FBM[2], uid=()=>S.u?.uid||"", stamp=()=>fs().serverTimestamp(), day=86400000;
+const activeUser=()=>!!uid()&&auth.currentUser?.uid===uid()&&!auth.currentUser?.isAnonymous&&U[uid()]?.banned!==true;
+const el=(t,a={},...kids)=>h(t,a,...kids), button=(label,fn,cls="btn")=>el("button",{type:"button",class:cls,on:{click:fn}},label);
+const field=(label,input)=>el("label",{class:"nd-field"},el("span",{},label),input);
+const textInput=(placeholder,max=80)=>el("input",{type:"text",placeholder,maxlength:String(max)});
+const choose=(values,current)=>{const s=el("select",{},values.map(([v,n])=>el("option",{value:v},n)));s.value=values.some(([v])=>v===current)?current:values[0][0];return s;};
+const status=()=>el("p",{class:"msg",role:"status","aria-live":"polite"});
+const friendly=e=>String(e?.code||"").includes("resource-exhausted")?"Firebase quota reached. Try again after the quota resets.":String(e?.code||"").includes("permission-denied")?"Missing or insufficient permissions. Run Access Check in Discover.":(e?.message||String(e));
+const box=(...kids)=>el("section",{class:"nd-card"},...kids);
+const row=(...kids)=>el("div",{class:"nd-row"},...kids);
+const imgOK=s=>typeof s==="string"&&s.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
+const dateMillis=t=>t?.toMillis?.()||Number(t)||0;
+const safeMusic=s=>typeof s==="string"&&s.length<=300&&/^https:\/\/(open\.spotify\.com|music\.apple\.com|music\.youtube\.com|www\.youtube\.com|youtu\.be|soundcloud\.com|www\.soundcloud\.com)\/[^\s]+$/.test(s);
+const show=(node,msg)=>{node.textContent=msg||"";};
+let lastAccessResult="",accessCheckedAt=0;
+async function accessCheck(force=false){
+ const actor=auth.currentUser;
+ if(!actor||actor.isAnonymous)return "Sign in with a registered account.";
+ if(!force&&Date.now()-accessCheckedAt<60000&&lastAccessResult)return lastAccessResult;
+ let result;
+ try{
+  await fs().getDocFromServer(doc(db,"na_discover_diagnostics","rules_v2_20270101"));
+ }catch(e){
+  result=String(e?.code||"").includes("permission-denied")?"RULES MARKER DENIED: Check that Permissions V2 is published in project nappag-4c9c8, database (default). If it is, check Firebase Authentication and App Check configuration.":"RULES CHECK FAILED: "+friendly(e);
+  accessCheckedAt=Date.now();lastAccessResult=result;return result;
+ }
+ try{
+  const prof=await fs().getDocFromServer(doc(db,"users",actor.uid));
+  if(!prof.exists())result="PROFILE MISSING: Complete your NAPPAG profile.";
+  else if(prof.data().banned===true&&actor.uid!=="dmEpLOArR6dMrU8JJDx2Wogk2LH2")result="ACCOUNT SUSPENDED: Contact a moderator.";
+  else if(prof.data().role==="guest")result="GUEST PROFILE: Sign in with a registered account.";
+  else{
+   await fs().getDocFromServer(doc(db,"na_discover_diagnostics","member_v2_20270101"));
+   result="ACCESS OK: Permissions V2 rules are live and your account can use Discover. If an action is denied, its operation data must still be checked.";
+  }
+ }catch(e){result=String(e?.code||"").includes("permission-denied")?"ACCOUNT CHECK DENIED: The V2 rules marker works, but this account/profile cannot access member features.":"ACCOUNT CHECK FAILED: "+friendly(e);}
+ if(auth.currentUser?.uid===actor.uid){accessCheckedAt=Date.now();lastAccessResult=result;}return result;
+}
+const doAction=async(b,notice,fn)=>{if(!activeUser()||b.disabled)return;b.disabled=true;show(notice,"Working…");try{await fn();if(notice.isConnected)show(notice,"Done.");}catch(e){
+  show(notice,friendly(e));
+  if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(notice.isConnected)show(notice,String(b.textContent||"Action")+": "+friendly(e)+" "+result);}
+ }finally{b.disabled=false;}};
+const style=el("style",{},`
+.nd-overlay{position:fixed;inset:0;z-index:90000;background:#0008;padding:12px;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.nd-window{width:min(960px,100%);max-height:94dvh;overflow:auto;overscroll-behavior:contain;background:var(--box,#fff);color:var(--ink,#222);border:1px solid var(--line,#aaa);border-radius:12px;padding:15px;box-sizing:border-box}
+.nd-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:8px 0}.nd-row>.btn{margin:0}.nd-tabs{display:flex;overflow-x:auto;gap:6px;padding:8px 0 14px}.nd-tabs .btn{white-space:nowrap;flex:none;margin:0}
+.nd-card{padding:12px;border:1px solid var(--line,#bbb);border-radius:9px;margin:8px 0;overflow-wrap:anywhere;min-width:0}.nd-card h3{margin:0 0 9px}.nd-field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-weight:600}.nd-field input,.nd-field select,.nd-field textarea{box-sizing:border-box;width:100%;max-width:100%;min-height:40px;font:inherit}.nd-window input,.nd-window select{max-width:100%;color:inherit;background:var(--bg,#fff);border:1px solid var(--line,#aaa);border-radius:5px;padding:7px}.nd-window input[type=file]{padding:5px}.nd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}.nd-grid .nd-card{margin:0}
+.nd-mood,.nd-market-badge{width:24px;height:24px;object-fit:contain;border-radius:5px;vertical-align:middle;margin-left:4px}.nd-preview{width:76px;height:76px;object-fit:contain;border-radius:8px;background:var(--bg,#eee)}.nd-storymedia{display:block;width:100%;max-height:440px;object-fit:contain;border-radius:7px;background:#000}.nd-poll{margin:10px 0;padding:10px;border:1px solid var(--line,#bbb);border-radius:8px}.nd-poll button{width:100%;text-align:left;display:block;position:relative;margin:6px 0;overflow:hidden}.nd-poll button span{position:relative;z-index:1;pointer-events:none}.nd-poll-fill{position:absolute;inset:0 auto 0 0;background:#b91c1c24;pointer-events:none}.nd-poll button[aria-pressed=true]{outline:2px solid var(--head,#b91c1c)}
+.nd-profile-look{padding:12px;border:1px solid var(--line,#bbb);border-radius:9px;margin:10px 0}.nd-profile-look.nd-bg-ruby{background:#551923;color:#fff}.nd-profile-look.nd-bg-ocean{background:#164b62;color:#fff}.nd-profile-look.nd-bg-forest{background:#254d38;color:#fff}.nd-profile-look.nd-bg-night{background:#222330;color:#fff}.nd-font-serif{font-family:Georgia,serif}.nd-font-mono{font-family:monospace}.nd-font-round{font-family:"Trebuchet MS",sans-serif}.nd-profile-look .nd-color-gold{color:#ffc144}.nd-profile-look .nd-color-ice{color:#79dfff}.nd-profile-look .nd-color-rose{color:#ff9ca9}.nd-profile-look:not(.nd-bg-default) .nd-color-default{color:inherit}.nd-motion-glow{animation:nd-glow 2.8s ease-in-out infinite alternate}.nd-motion-float{animation:nd-float 3s ease-in-out infinite}.nd-motion-glow,.nd-motion-float{display:inline-block}@keyframes nd-glow{to{text-shadow:0 0 10px #ef4444}}@keyframes nd-float{50%{transform:translateY(-3px)}}@media(prefers-reduced-motion:reduce){.nd-motion-glow,.nd-motion-float{animation:none}}
+.nd-ach{display:flex;gap:6px;flex-wrap:wrap}.nd-ach span{border:1px solid var(--line,#aaa);padding:5px 8px;border-radius:20px}.nd-world{width:100%;height:auto;background:#e6eef6;border-radius:8px}.nd-world path{stroke:#7792a7;stroke-width:.4;cursor:pointer}.nd-world path:focus,.nd-world path:hover{stroke:#111;stroke-width:1.3;outline:none}.nd-map-list{max-height:300px;overflow:auto}.nd-country-result{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line,#ddd);padding:4px 0}
+@media(max-width:600px){.nd-overlay{padding:5px}.nd-window{padding:10px;max-height:97dvh}.nd-grid{grid-template-columns:1fr}.nd-row{gap:5px}}
+`);
+document.head.append(style);
+const moodList=[["","No mood"],...NAPPAG_FACE_CATALOG.map(f=>[f.id,f.en])];
+const backgrounds=[["default","Default"],["ruby","Ruby"],["ocean","Ocean"],["forest","Forest"],["night","Midnight"]];
+const fonts=[["default","Default"],["serif","Classic"],["mono","Terminal"],["round","Rounded"]];
+const colors=[["default","Default"],["gold","Gold"],["ice","Ice"],["rose","Rose"]];
+const motions=[["none","None"],["glow","Glow"],["float","Float"]];
+function moodBadge(id){const f=NAPPAG_FACE_CATALOG.find(f=>f.id===U[id]?.naMood);return f?el("img",{class:"nd-mood",src:f.src,alt:f.en,title:f.en}):null;}
+function marketBadge(id){const b=U[id]?.naMarketBadge;return imgOK(b?.img)?el("img",{class:"nd-market-badge",src:b.img,alt:"Custom badge",title:"NaMarket badge"}):null;}
+function achievements(id){
+ const p=U[id]||{},n=Number(p.msgCount)||0,clans=Object.values(C||{}).filter(c=>c.members?.includes(id));
+ return [["First post",n>=1],["Conversation starter",n>=10],["Community voice",n>=50],["NAPPAG veteran",n>=100],["Globe explorer",!!naCountryInfo(p.naCountry)],["Clan member",clans.length>0],["Clan leader",clans.some(c=>c.owner===id)],["Mood maker",!!NAPPAG_FACE_CATALOG.find(f=>f.id===p.naMood)],["Artist collector",!!p.naMarketBadge?.id],["Music fan",safeMusic(p.naMusic)]];
+}
+function achPanel(id,all=false){const a=achievements(id);return box(el("h3",{},"Achievements"),el("p",{class:"note"},a.filter(x=>x[1]).length+" / "+a.length+" unlocked"),el("div",{class:"nd-ach"},a.filter(x=>all||x[1]).map(([name,earned])=>el("span",{title:earned?"Unlocked":"Locked",style:earned?"":"opacity:.65"},(earned?"🏅 ":"🔒 ")+name))));}
+function studioLook(id,settings){
+ const p=U[id]||{},s=settings||p.naStudio||{};
+ const cls=(list,val,prefix)=>list.some(x=>x[0]===val)?prefix+val:"";
+ const name=el("strong",{class:[cls(fonts,s.font,"nd-font-"),cls(colors,s.color,"nd-color-"),cls(motions,s.motion,"nd-motion-")].join(" ")},uname(id));
+ const card=el("div",{class:"nd-profile-look "+cls(backgrounds,s.bg,"nd-bg-")},row(avEl(id,48),name,naCountryBadge(id),moodBadge(id),marketBadge(id)),el("p",{},p.bio||"NAPPAG profile"));
+ return card;
+}
+function musicLink(id){const url=U[id]?.naMusic;return safeMusic(url)?el("a",{href:url,target:"_blank",rel:"noopener noreferrer",class:"btn"},"♫ NaMusic — Open music link"):null;}
+function profileControls(){
+ const id=uid(),p=U[id]||{},s=p.naStudio||{};
+ const mood=choose(moodList,p.naMood||""),bg=choose(backgrounds,s.bg),font=choose(fonts,s.font),color=choose(colors,s.color),motion=choose(motions,s.motion);
+ const music=el("input",{type:"url",maxlength:"300",placeholder:"https://open.spotify.com/...",value:p.naMusic||""});
+ const preview=el("div",{}),moodPreview=el("span",{}),note=status();
+ const values=()=>({bg:bg.value,font:font.value,color:color.value,motion:motion.value});
+ function paint(){preview.replaceChildren(studioLook(id,values()));const f=NAPPAG_FACE_CATALOG.find(f=>f.id===mood.value);moodPreview.replaceChildren(...(f?[el("img",{class:"nd-preview",src:f.src,alt:f.en})]:[]));}
+ [mood,bg,font,color,motion].forEach(x=>x.addEventListener("change",paint));paint();
+ const check=button("Access Check",()=>open("access"));
+ const save=button("Save profile studio",()=>doAction(save,note,async()=>{
+   const link=music.value.trim();if(link&&!safeMusic(link))throw Error("Use an HTTPS Spotify, Apple Music, YouTube or SoundCloud link.");
+   const patch={naMood:mood.value,naStudio:values(),naMusic:link};
+   await updateDoc(doc(db,"users",id),patch);
+   if(uid()===id&&U[id])Object.assign(U[id],patch);
+   showToast("Profile customization saved.");
+ }),"btn pri");
+ return box(el("h3",{},"Profile Studio"),preview,field("Profile background",bg),field("Display font",font),field("Name color",color),field("Animation",motion),field("NaMood",mood),moodPreview,field("NaMusic link",music),el("p",{class:"note"},"Music links open externally; nothing plays automatically. Your existing banner and purchased cosmetics are retained."),row(save,check),note);
+}
+const profilePrev=profileView;
+profileView=function(main){profilePrev(main);const id=S.arg||uid();if(!U[id])return;const card=main.querySelector(".card.w")||main;
+ const current=U[id].naStudio||{},header=card.querySelector(":scope > .row");
+ if(header){
+   header.classList.add("nd-profile-look");
+   if(backgrounds.some(x=>x[0]===current.bg))header.classList.add("nd-bg-"+current.bg);
+   const title=header.querySelector(".n");
+   if(title){if(fonts.some(x=>x[0]===current.font))title.classList.add("nd-font-"+current.font);if(colors.some(x=>x[0]===current.color))title.classList.add("nd-color-"+current.color);if(motions.some(x=>x[0]===current.motion))title.classList.add("nd-motion-"+current.motion);const m=moodBadge(id),b=marketBadge(id);if(m)title.after(m);if(b)title.after(b);}
+ }
+ else card.append(studioLook(id));
+ const link=musicLink(id);if(link)card.append(link);card.append(achPanel(id,id===uid()));if(id===uid())card.append(profileControls());else if(isCurrentAdmin()&&U[id]?.naMarketBadge?.id){const note=status(),b=button("Remove custom badge",()=>doAction(b,note,()=>updateDoc(doc(db,"users",id),{naMarketBadge:{id:"",img:""}})));card.append(b,note);}};
+const postPrev=postEl;
+postEl=function(id,p,isOp,onNo,opts={}){
+ const card=postPrev(id,p,isOp,onNo,opts);const meta=card.querySelector(".meta");
+ if(meta){const m=moodBadge(p.uid),b=marketBadge(p.uid);if(m)meta.append(m);if(b)meta.append(b);}
+ const col=opts.collectionName||"posts";
+ if(isOp&&["posts","community_posts"].includes(col)&&validPoll(p.naPoll))card.append(pollView(id,p,col));
+ return card;
+};
+function validPoll(p){return p&&typeof p.q==="string"&&p.q.length>0&&p.q.length<=120&&Array.isArray(p.options)&&p.options.length>=2&&p.options.length<=4&&p.options.every(x=>typeof x==="string"&&x.length>0&&x.length<=60);}
+function pollView(id,p,col){
+ const pdef=p.naPoll,votes=p.naVotes&&typeof p.naVotes==="object"?p.naVotes:{},counts=pdef.options.map((_,i)=>Object.values(votes).filter(x=>x===i).length);
+ const total=counts.reduce((a,b)=>a+b,0),note=status(),container=el("section",{class:"nd-poll"},el("strong",{},"📊 "+pdef.q),el("p",{class:"note"},total+" votes · one vote per account"));
+ pdef.options.forEach((v,i)=>{
+   const pct=total?Math.round(100*counts[i]/total):0,b=button("",async()=>{
+     if(!activeUser()||b.disabled)return;if(votes[uid()]===i){show(note,"You already voted for this option.");return;}b.disabled=true;
+     try{await updateDoc(doc(db,col,id),new (fs().FieldPath)("naVotes",uid()),i);show(note,"Vote saved.");}catch(e){show(note,friendly(e));if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(note.isConnected)show(note,friendly(e)+" "+result);}}finally{b.disabled=false;}
+   });
+   b.setAttribute("aria-pressed",String(votes[uid()]===i));
+   b.append(el("div",{class:"nd-poll-fill",style:"width:"+pct+"%"}),el("span",{},v+" — "+pct+"% ("+counts[i]+")"));
+   container.append(b);
+ });
+ container.append(note);return container;
+}
+// Discover only loads data for the selected tab; no permanent listeners.
+let overlay=null,content=null,tabs=null,owner="",generation=0,tabName="",recentCache=null,storyTimer=null;
+const alive=(g)=>overlay&&owner===uid()&&activeUser()&&g===generation;
+function close(){generation++;clearInterval(storyTimer);storyTimer=null;overlay?.remove();overlay=null;content=null;tabs=null;owner="";recentCache=null;}
+window.__napCloseDiscover=close;
+const sections=[["wars","Clan Wars"],["market","NaMarket"],["mood","NaMood"],["trending","NaTrending"],["stories","NaStories"],["studio","Profile Studio"],["world","NaWorld"],["achievements","Achievements"],["music","NaMusic"],["poll","NaPoll"],["access","Access Check"]];
+function open(selected="trending"){
+ if(!activeUser())return;
+ if(overlay){switchTab(selected);return;}
+ owner=uid();tabs=el("nav",{class:"nd-tabs","aria-label":"Discover sections"});content=el("main",{});
+ const title=row(el("h2",{style:"margin:0;flex:1"},"NAPPAG Discover V2"),button("Close",close));
+ overlay=el("div",{class:"nd-overlay"},el("section",{class:"nd-window",role:"dialog","aria-modal":"true","aria-label":"NAPPAG Discover"},title,tabs,content));
+ document.body.append(overlay);switchTab(selected);
+}
+function switchTab(name){
+ if(!overlay||!activeUser())return;const g=++generation;tabName=name;clearInterval(storyTimer);storyTimer=null;
+ tabs.replaceChildren(...sections.map(([id,label])=>button(label,()=>switchTab(id),id===name?"btn pri":"btn")));
+ content.replaceChildren(el("h3",{},sections.find(x=>x[0]===name)?.[1]||"Discover"));
+ const area=el("div",{});content.append(area);
+ let work;try{
+   if(name==="wars")work=wars(area,g);
+   else if(name==="market")work=market(area,g);
+   else if(name==="trending")work=trending(area,g);
+   else if(name==="stories")work=stories(area,g);
+   else if(name==="world")work=world(area,g);
+   else if(name==="achievements")area.append(achPanel(uid(),true));
+   else if(["mood","studio","music"].includes(name))area.append(profileControls());
+   else if(name==="poll"){area.append(box(el("p",{},"Open a country or General feed and expand Add a poll on a new post. Poll options are counted in real time."),button("Go to feed",()=>{close();go("feed");},"btn pri")));}
+   else if(name==="access"){const info=status(),check=button("Run access check",async()=>{if(check.disabled)return;check.disabled=true;show(info,"Checking published rules and account…");try{show(info,await accessCheck(true));}finally{check.disabled=false;}},"btn pri");area.append(box(el("h3",{},"Firebase access check"),el("p",{class:"note"},"Expected project: nappag-4c9c8 • database: (default) • Permissions V2. This check does not modify data."),check,info));void check.click();}
+ }catch(e){area.append(el("p",{class:"msg"},friendly(e)));return;}
+ Promise.resolve(work).catch(async e=>{if(!alive(g))return;const info=el("p",{class:"msg"},friendly(e));area.append(info);if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(alive(g))show(info,friendly(e)+" "+result);}});
+}
+const renderPrev=render;
+render=function(soft){
+ renderPrev(soft);
+ if(!activeUser()){if(overlay)close();return;}
+ const nav=app.querySelector(":scope > .top");
+ if(nav&&!nav.querySelector(".nd-nav")){const b=button("Discover",()=>open());b.classList.add("nd-nav");nav.insertBefore(b,nav.querySelector(".sp")||null);}
+};
+window.addEventListener("pagehide",close);
+onAuthStateChanged(auth,u=>{accessCheckedAt=0;lastAccessResult="";if(overlay&&(!u||u.uid!==owner||u.isAnonymous))close();});
+// ===== Clan Wars: one verified clan-post mission per member in each rolling seven-day period.
+async function wars(area,g){
+ const own=Object.entries(C||{}).filter(([,c])=>c.members?.includes(uid()));
+ area.append(el("p",{class:"note"},"Weekly mission: publish a clan post, then claim one point for your clan. One claim per member every seven days. Scores show the latest 200 verified claims."));
+ const leaderboard=box(el("h3",{},"Weekly rankings"),el("p",{},"Loading…"));area.append(leaderboard);
+ if(own.length){
+   const clan=choose(own.map(([id,c])=>[id,c.name||"Clan"]),own[0][0]);
+   const proof=textInput("Full post ID",128),notice=status(),recent=el("div",{});
+   const find=button("Find my recent clan posts",()=>doAction(find,notice,async()=>{
+     const snap=await fs().getDocs(query(collection(db,"community_posts"),where("cid","==",clan.value),limit(40)));
+     const mine=snap.docs.filter(d=>d.data().uid===uid()&&Number(d.data().t)>=Date.now()-7*day);
+     recent.replaceChildren(...mine.map(d=>button(String(d.data().subject||d.data().body||"Clan post").slice(0,50),()=>{proof.value=d.id;})));
+     if(!mine.length)recent.append("No recent posts found in this sample.");
+   }));
+   const claim=button("Claim point",()=>doAction(claim,notice,async()=>{
+     const pid=proof.value.trim();if(!/^[A-Za-z0-9]{20}$/.test(pid))throw Error("Select your clan post first.");
+     await setDoc(doc(db,"na_war_claims",uid()),{uid:uid(),clan:clan.value,proof:pid,at:stamp()});
+     if(alive(g))switchTab("wars");
+   }),"btn pri");
+   area.prepend(box(el("h3",{},"Claim weekly point"),field("Your clan",clan),find,recent,field("Clan post",proof),claim,notice));
+ }else area.prepend(box(el("p",{},"Join a clan to enter Clan Wars."),button("Find clans",()=>{close();go("communities");})));
+ const snap=await fs().getDocs(query(collection(db,"na_war_claims"),orderBy("at","desc"),limit(200)));
+ if(!alive(g))return;
+ const counts=new Map();for(const d of snap.docs){const x=d.data();if(dateMillis(x.at)>=Date.now()-7*day&&C[x.clan])counts.set(x.clan,(counts.get(x.clan)||0)+1);}
+ leaderboard.replaceChildren(el("h3",{},"Weekly rankings"));
+ const entries=[...counts].sort((a,b)=>b[1]-a[1]);
+ entries.forEach(([id,n],i)=>leaderboard.append(row(el("strong",{},(i+1)+". "),clanIcon(C[id]),button(C[id].name,()=>{close();go("community",id);}),el("span",{},n+" points"))));
+ if(!entries.length)leaderboard.append("No points yet.");
+}
+// ===== NaMarket: immutable cosmetic listing, direct atomic owner payment and one license per buyer.
+async function market(area,g){
+ area.append(el("p",{class:"note"},"Create a small custom profile badge and sell copies for NaToken. Buyers can equip their purchased badge. The artist receives the listed price."));
+ const name=textInput("Badge name",40),price=el("input",{type:"number",min:"1",max:"100000",step:"1",placeholder:"Price in NaToken"});
+ const upload=el("input",{type:"file",accept:"image/png,image/jpeg,image/webp"}),note=status();
+ const create=button("List badge",()=>doAction(create,note,async()=>{
+   const n=name.value.trim(),p=Number(price.value),f=upload.files?.[0];if(!n||!Number.isSafeInteger(p)||p<1||p>100000||!f)throw Error("Enter a name, price (1–100,000) and image.");
+   const art=await shrink(f,72,true,.65);if(!imgOK(art))throw Error("Choose a simpler image.");
+   await addDoc(collection(db,"na_market_items"),{seller:uid(),name:n,price:p,img:art,status:"listed",t:stamp()});
+   if(alive(g))switchTab("market");
+ }),"btn pri");
+ const remove=button("Unequip badge",()=>doAction(remove,note,()=>updateDoc(doc(db,"users",uid()),{naMarketBadge:{id:"",img:""}})));
+ area.append(box(el("h3",{},"Sell your design"),field("Name",name),field("Price",price),field("Badge image",upload),row(create,remove),note));
+ const list=el("div",{class:"nd-grid"}),owned=el("div",{class:"nd-grid"});
+ area.append(el("h3",{},"Latest listings"),list,el("h3",{},"Your licenses"),owned);
+ const [items,receipts]=await Promise.all([
+   fs().getDocs(query(collection(db,"na_market_items"),orderBy("t","desc"),limit(30))),
+   fs().getDocs(query(collection(db,"na_market_receipts"),where("buyer","==",uid()),limit(50)))
+ ]);
+ if(!alive(g))return;
+ const licenses=new Set(receipts.docs.map(d=>d.data().item));
+ for(const d of items.docs){
+   const m=d.data();if(m.status!=="listed"&&m.seller!==uid()&&!isCurrentAdmin())continue;
+   const info=status(),card=box(imgOK(m.img)?el("img",{class:"nd-preview",src:m.img,alt:m.name}):null,el("h3",{},m.name),el("p",{class:"note"},"By "+uname(m.seller)+" · "+m.price+" NaToken · "+m.status));
+   if(m.status!=="blocked"&&(m.seller===uid()||licenses.has(d.id)))card.append(equipButton(d.id,m.img,info));
+   else if(m.status==="listed"&&m.seller!==uid()){
+     const buy=button("Buy "+m.price+" NT",()=>{if(confirm("Buy this badge for "+m.price+" NaToken?"))doAction(buy,info,async()=>{await buyBadge(d.id,m.price);if(alive(g))switchTab("market");});},"btn pri");card.append(buy);
+   }
+   if(m.seller===uid()&&m.status!=="blocked"){const act=button(m.status==="listed"?"Delist":"Relist",()=>doAction(act,info,async()=>{await updateDoc(d.ref,{status:m.status==="listed"?"delisted":"listed"});if(alive(g))switchTab("market");}));card.append(act);}
+   if(isCurrentAdmin()&&m.status!=="blocked"){const mod=button("Block listing",()=>{if(confirm("Block this listing?"))doAction(mod,info,async()=>{await updateDoc(d.ref,{status:"blocked"});if(alive(g))switchTab("market");});});card.append(mod);}
+   card.append(info);list.append(card);
+ }
+ if(!list.childNodes.length)list.append(el("p",{},"No listings yet."));
+ for(const d of receipts.docs){const r=d.data(),info=status();owned.append(box(imgOK(r.img)?el("img",{class:"nd-preview",src:r.img,alt:r.name}):null,el("strong",{},r.name),equipButton(r.item,r.img,info),info));}
+ if(!owned.childNodes.length)owned.append(el("p",{},"No purchased badges yet."));
+}
+function equipButton(id,img,info){const b=button("Equip badge",()=>doAction(b,info,async()=>{if(!imgOK(img))throw Error("Invalid badge.");await updateDoc(doc(db,"users",uid()),{naMarketBadge:{id,img}});showToast("Badge equipped.");}));return b;}
+async function buyBadge(id,expectedPrice){
+ const buyer=uid(),item=doc(db,"na_market_items",id),receipt=doc(db,"na_market_receipts",id+"_"+buyer),a=doc(db,"users",buyer);
+ await fs().runTransaction(db,async tx=>{
+  const listing=await tx.get(item);if(!listing.exists())throw Error("Listing unavailable.");
+  const m=listing.data();if(m.status!=="listed"||m.seller===buyer||m.price!==expectedPrice)throw Error("Listing changed.");
+  const b=doc(db,"users",m.seller),[as,bs,rs]=await Promise.all([tx.get(a),tx.get(b),tx.get(receipt)]);
+  if(rs.exists())throw Error("Already owned.");
+  const av=as.data(),bv=bs.data(),x=av?.naTokens||0,y=bv?.naTokens||0;
+  if(!av||!bv||av.banned||bv.banned||!Number.isSafeInteger(x)||!Number.isSafeInteger(y)||x<m.price||!Number.isSafeInteger(y+m.price))throw Error("Insufficient balance or account unavailable.");
+  tx.set(receipt,{item:id,buyer,seller:m.seller,price:m.price,name:m.name,img:m.img,t:stamp()});
+  tx.update(a,{naTokens:x-m.price,lastNaMarket:receipt.id});tx.update(b,{naTokens:y+m.price,lastNaMarket:receipt.id});
+ });
+}
+// ===== Stories: one active story per account, expiring after 24h.
+async function stories(area,g){
+ area.append(el("p",{class:"note"},"Share one photo or short video. Your current story is replaced when you publish another one. Stories expire after 24 hours."));
+ const caption=textInput("Caption",120),file=el("input",{type:"file",accept:"image/jpeg,image/png,image/webp,video/mp4,video/webm,video/ogg"}),note=status();
+ const publish=button("Publish story",()=>doAction(publish,note,async()=>{
+   const f=file.files?.[0];if(!f)throw Error("Choose a photo or video.");
+   let type,media;
+   if(/^image\/(jpeg|png|webp)$/.test(f.type)){type="image";media=await shrink(f,550,false,.65);if(media.length>180000)throw Error("Image is too large.");}
+   else if(/^video\/(mp4|webm|ogg)$/.test(f.type)){
+     if(f.size>480000)throw Error("Choose a short video under 480 KB.");
+     type="video";media=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(f);});
+   }else throw Error("Unsupported media.");
+   const actor=uid(),expires=fs().Timestamp.fromMillis(Date.now()+day),batch=fs().writeBatch(db);
+   batch.set(doc(db,"na_stories",actor),{uid:actor,type,media,caption:caption.value.trim(),t:stamp(),expires});
+   batch.set(doc(db,"na_story_index",actor),{uid:actor,t:stamp(),expires});
+   await batch.commit();
+   if(alive(g))switchTab("stories");
+ }),"btn pri");
+ const deleteStory=async actor=>{const batch=fs().writeBatch(db);batch.delete(doc(db,"na_stories",actor));batch.delete(doc(db,"na_story_index",actor));await batch.commit();};
+ const del=button("Delete my story",()=>doAction(del,note,async()=>{await deleteStory(uid());if(alive(g))switchTab("stories");}));
+ const list=el("div",{class:"nd-grid"});area.append(box(field("Caption",caption),field("Photo or short video (max 480 KB video)",file),row(publish,del),note),list);
+ const threshold=fs().Timestamp.fromMillis(Date.now()-day);
+ const index=await fs().getDocs(query(collection(db,"na_story_index"),where("t",">",threshold),orderBy("t","desc"),limit(30)));
+ if(!alive(g))return;
+ const results=await Promise.allSettled(index.docs.map(d=>fs().getDocFromServer(doc(db,"na_stories",d.id))));
+ // Try a time-bounded legacy read only when no index entries exist.
+ // A denied legacy query never prevents the indexed V2 stories from loading.
+ if(index.empty){
+   try{
+     const legacy=await fs().getDocs(query(collection(db,"na_stories"),where("t",">",fs().Timestamp.fromMillis(Date.now()-day+30000)),orderBy("t","desc"),limit(30)));
+     for(const d of legacy.docs)results.push({status:"fulfilled",value:d});
+   }catch(e){if(!String(e?.code||"").includes("permission-denied"))throw e;}
+ }
+ if(!alive(g))return;
+ for(const result of results){
+   if(result.status!=="fulfilled"||!result.value.exists())continue;const d=result.value;
+   const x=d.data(),expires=dateMillis(x.t)+day;if(expires<=Date.now())continue;
+   const media=x.type==="image"&&/^data:image\/jpeg;base64,/.test(x.media)?el("img",{class:"nd-storymedia",src:x.media,alt:x.caption||"Story",loading:"lazy"}):x.type==="video"&&/^data:video\/(mp4|webm|ogg);base64,/.test(x.media)?el("video",{class:"nd-storymedia",src:x.media,controls:"",preload:"none",playsinline:""}):null;
+   if(!media)continue;const info=status(),card=box(row(ulink(x.uid)),media,el("p",{},x.caption||""),el("p",{class:"note"},"Expires "+new Date(expires).toLocaleString()),info);card.dataset.expires=String(expires);
+   if(isCurrentAdmin()||x.uid===uid()){const b=button("Delete story",()=>doAction(b,info,async()=>{await deleteStory(d.id);card.remove();}));card.append(b);}
+   list.append(card);
+ }
+ if(!list.childNodes.length)list.append("No active stories.");
+ storyTimer=setInterval(()=>{if(!alive(g))return;list.querySelectorAll("[data-expires]").forEach(c=>{if(Number(c.dataset.expires)<=Date.now())c.remove();});},15000);
+}
+async function recentPosts(){
+ if(recentCache&&Date.now()-recentCache.at<60000)return recentCache.rows;
+ const snap=await fs().getDocs(query(collection(db,"posts"),orderBy("t","desc"),limit(60)));
+ const rows=snap.docs.map(d=>[d.id,d.data()]).filter(([,p])=>Number(p.t)>Date.now()-day);
+ recentCache={at:Date.now(),rows};return rows;
+}
+async function trending(area,g){
+ area.append(el("p",{class:"note"},"Activity from the last 24 hours, sampled from the latest 60 posts. Score: likes + reactions + replies."));
+ const rows=await recentPosts();if(!alive(g))return;
+ const score=p=>(Array.isArray(p.likes)?p.likes.length:0)+Object.keys(p.naFacesV1||{}).length+Math.max(0,Number(p.rc)||0);
+ rows.sort((a,b)=>score(b[1])-score(a[1])||Number(b[1].t)-Number(a[1].t));
+ const list=el("div",{});area.append(list);
+ for(const [id,p] of rows.slice(0,20)){
+  const c=naCountryInfo(String(p.b||"").replace(/^c_/,""));
+  list.append(box(row(ulink(p.uid),el("span",{class:"note"},c?c.flag+" "+c.name:"General"),el("strong",{},score(p)+" points")),el("strong",{},String(p.subject||"").slice(0,80)),el("p",{},String(p.body||"").slice(0,220)),button("Open post",()=>{close();go("thread",id);})));
+ }
+ if(!rows.length)list.append("No recent posts.");
+}
+// ===== NaWorld: Natural Earth TopoJSON geometry; no remote executable scripts.
+const isoNumeric={"533":"AW","004":"AF","024":"AO","660":"AI","248":"AX","008":"AL","020":"AD","784":"AE","032":"AR","051":"AM","016":"AS","010":"AQ","260":"TF","028":"AG","036":"AU","040":"AT","031":"AZ","108":"BI","056":"BE","204":"BJ","535":"BQ","854":"BF","050":"BD","100":"BG","048":"BH","044":"BS","070":"BA","652":"BL","112":"BY","084":"BZ","060":"BM","068":"BO","076":"BR","052":"BB","096":"BN","064":"BT","074":"BV","072":"BW","140":"CF","124":"CA","166":"CC","756":"CH","152":"CL","156":"CN","384":"CI","120":"CM","180":"CD","178":"CG","184":"CK","170":"CO","174":"KM","132":"CV","188":"CR","192":"CU","531":"CW","162":"CX","136":"KY","196":"CY","203":"CZ","276":"DE","262":"DJ","212":"DM","208":"DK","214":"DO","012":"DZ","218":"EC","818":"EG","232":"ER","732":"EH","724":"ES","233":"EE","231":"ET","246":"FI","242":"FJ","238":"FK","250":"FR","234":"FO","583":"FM","266":"GA","826":"GB","268":"GE","831":"GG","288":"GH","292":"GI","324":"GN","312":"GP","270":"GM","624":"GW","226":"GQ","300":"GR","308":"GD","304":"GL","320":"GT","254":"GF","316":"GU","328":"GY","344":"HK","334":"HM","340":"HN","191":"HR","332":"HT","348":"HU","360":"ID","833":"IM","356":"IN","086":"IO","372":"IE","364":"IR","368":"IQ","352":"IS","376":"IL","380":"IT","388":"JM","832":"JE","400":"JO","392":"JP","398":"KZ","404":"KE","417":"KG","116":"KH","296":"KI","659":"KN","410":"KR","414":"KW","418":"LA","422":"LB","430":"LR","434":"LY","662":"LC","438":"LI","144":"LK","426":"LS","440":"LT","442":"LU","428":"LV","446":"MO","663":"MF","504":"MA","492":"MC","498":"MD","450":"MG","462":"MV","484":"MX","584":"MH","807":"MK","466":"ML","470":"MT","104":"MM","499":"ME","496":"MN","580":"MP","508":"MZ","478":"MR","500":"MS","474":"MQ","480":"MU","454":"MW","458":"MY","175":"YT","516":"NA","540":"NC","562":"NE","574":"NF","566":"NG","558":"NI","570":"NU","528":"NL","578":"NO","524":"NP","520":"NR","554":"NZ","512":"OM","586":"PK","591":"PA","612":"PN","604":"PE","608":"PH","585":"PW","598":"PG","616":"PL","630":"PR","408":"KP","620":"PT","600":"PY","275":"PS","258":"PF","634":"QA","638":"RE","642":"RO","643":"RU","646":"RW","682":"SA","729":"SD","686":"SN","702":"SG","239":"GS","654":"SH","744":"SJ","090":"SB","694":"SL","222":"SV","674":"SM","706":"SO","666":"PM","688":"RS","728":"SS","678":"ST","740":"SR","703":"SK","705":"SI","752":"SE","748":"SZ","534":"SX","690":"SC","760":"SY","796":"TC","148":"TD","768":"TG","764":"TH","762":"TJ","772":"TK","795":"TM","626":"TL","776":"TO","780":"TT","788":"TN","792":"TR","798":"TV","158":"TW","834":"TZ","800":"UG","804":"UA","581":"UM","858":"UY","840":"US","860":"UZ","336":"VA","670":"VC","862":"VE","092":"VG","850":"VI","704":"VN","548":"VU","876":"WF","882":"WS","887":"YE","710":"ZA","894":"ZM","716":"ZW"};
+let mapPromise=null;
+async function world(area,g){
+ area.append(el("p",{class:"note"},"Country-feed posts in the past 24 hours, based on the latest 60 posts. This is not a map of users' physical locations."));
+ const rows=await recentPosts();if(!alive(g))return;
+ const counts={};for(const [,p] of rows){const code=String(p.b||"").replace(/^c_/,"");if(naCountryInfo(code))counts[code]=(counts[code]||0)+1;}
+ const picked=el("p",{role:"status"},"Select a country to see its recent activity."),map=el("div",{}),search=textInput("Search country",70),list=el("div",{class:"nd-map-list"});
+ const select=code=>{const c=naCountryInfo(code);if(c)picked.textContent=c.flag+" "+c.name+" — "+(counts[code]||0)+" posts in this sample.";};
+ function drawList(){const q=search.value.trim().toLowerCase();list.replaceChildren(...NAPPAG_COUNTRY_CATALOG.filter(c=>c.name.toLowerCase().includes(q)||c.code.toLowerCase().includes(q)).sort((a,b)=>(counts[b.code]||0)-(counts[a.code]||0)||a.name.localeCompare(b.name)).map(c=>el("div",{class:"nd-country-result"},button(c.flag+" "+c.name,()=>select(c.code)),el("span",{},String(counts[c.code]||0)))));}
+ search.addEventListener("input",drawList);drawList();area.append(picked,map,field("Countries",search),list);
+ map.append(el("p",{class:"note"},"Loading world map…"));
+ try{
+   mapPromise ||= fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json",{credentials:"omit",referrerPolicy:"no-referrer"}).then(r=>{if(!r.ok)throw Error("Map data unavailable.");return r.json();}).catch(e=>{mapPromise=null;throw e;});
+   const topo=await mapPromise;if(!alive(g))return;
+   const ns="http://www.w3.org/2000/svg",svgMap=document.createElementNS(ns,"svg");svgMap.setAttribute("viewBox","0 0 720 340");svgMap.setAttribute("class","nd-world");svgMap.setAttribute("aria-label","Interactive world map");
+   const arcs=topo.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];return [x*topo.transform.scale[0]+topo.transform.translate[0],y*topo.transform.scale[1]+topo.transform.translate[1]];});});
+   function ring(ids){const points=[];ids.forEach(i=>{const arc=i<0?arcs[~i].slice().reverse():arcs[i];points.push(...(points.length?arc.slice(1):arc));});return points.map(([lon,lat],i)=>(i?"L":"M")+(360+lon*2).toFixed(1)+","+((84-lat)*2).toFixed(1)).join(" ")+" Z";}
+   for(const f of topo.objects.countries.geometries){
+     const code=isoNumeric[String(f.id||"").padStart(3,"0")],c=naCountryInfo(code);if(!c||code==="AQ")continue;
+     const polygons=f.type==="Polygon"?[f.arcs]:f.type==="MultiPolygon"?f.arcs:[];if(!polygons.length)continue;
+     const path=document.createElementNS(ns,"path");path.setAttribute("d",polygons.map(poly=>poly.map(ring).join(" ")).join(" "));path.setAttribute("fill-rule","evenodd");path.setAttribute("fill",counts[code]?"#b91c1c":"#a8c1d4");path.setAttribute("tabindex","0");path.setAttribute("role","button");path.setAttribute("aria-label",c.name+" "+(counts[code]||0)+" posts");path.addEventListener("click",()=>select(code));path.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(code);}});
+     const t=document.createElementNS(ns,"title");t.textContent=c.name+" · "+(counts[code]||0);path.append(t);svgMap.append(path);
+   }
+   map.replaceChildren(svgMap,el("p",{class:"note"},"Red countries have sampled activity. Small territories are available in the list. Map data: Natural Earth / world-atlas."));
+ }catch(e){if(alive(g))map.replaceChildren(el("p",{class:"note"},"World map could not load. The interactive country list still works."));}
+}
+if(activeUser())render(true);
+})();
+// ===== NAPPAG DISCOVER END =====
 
 })().catch(function (e) {
  var a = document.getElementById("app");
