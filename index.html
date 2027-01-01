@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="NAPPAG">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link id="appleIconLink" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='7' fill='%23B91C1C'/%3E%3Ccircle cx='24' cy='27' r='4.5' fill='%23ffffff'/%3E%3Ccircle cx='40' cy='27' r='4.5' fill='%23ffffff'/%3E%3Cline x1='22' y1='42' x2='42' y2='42' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link id="appleIconLink" rel="apple-touch-icon" href="./nappag-icon-192.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='7' fill='%23B91C1C'/%3E%3Ccircle cx='24' cy='27' r='4.5' fill='%23ffffff'/%3E%3Ccircle cx='40' cy='27' r='4.5' fill='%23ffffff'/%3E%3Cline x1='22' y1='42' x2='42' y2='42' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -521,8 +521,99 @@ textarea{min-height:92px;resize:vertical}
 .na-country-settings{border-top:1px solid var(--line,#ddd);margin:14px 0;padding-top:12px}
 .na-country-settings .btn{margin-top:8px}
 </style>
+
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+#nappag-desktop-install[hidden],#nappag-install-help[hidden]{display:none!important}
+.nap-install{position:relative;z-index:20;display:flex;align-items:center;gap:13px;width:min(760px,calc(100% - 24px));box-sizing:border-box;margin:12px auto;padding:13px 15px;background:var(--box,#fff);color:var(--ink,#222);border:1px solid var(--line,#ddd);border-left:4px solid var(--head,#b91c1c);border-radius:9px;box-shadow:0 3px 10px #0002;font:inherit;animation:nap-install-enter .24s ease-out}
+.nap-install-icon{flex:none;object-fit:contain;border-radius:8px}
+.nap-install-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nap-install-copy strong{font-size:15px}.nap-install-copy span{color:var(--mute,#777);font-size:13px}
+.nap-install-action{flex:none;background:var(--head,#b91c1c);color:var(--on,#fff);border:0;border-radius:6px;padding:9px 15px;font:inherit;font-weight:700;cursor:pointer}
+.nap-install-close{flex:none;background:transparent;color:var(--mute,#777);border:0;padding:5px 9px;font-size:22px;cursor:pointer}
+.nap-install-help{font-size:12px;margin:6px 0 0;color:var(--ink,#222);overflow-wrap:anywhere}
+body:has(.na-ban-screen) .nap-install{display:none!important}
+@keyframes nap-install-enter{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.nap-install{animation:none}}
+@media(max-width:520px){.nap-install{gap:6px;padding:10px 8px;flex-wrap:wrap}.nap-install-icon{width:34px;height:34px}.nap-install-action{padding:8px 10px}}
+</style>
 </head>
-<body><div id="app">
+<body>
+<section id="nappag-desktop-install" class="nap-install" role="region" aria-label="Install NAPPAG" hidden>
+  <img src="./nappag-icon-192.png" width="44" height="44" alt="" class="nap-install-icon">
+  <div class="nap-install-copy">
+    <strong>Install NAPPAG</strong>
+    <span>Open NAPPAG directly from your desktop.</span>
+    <p id="nappag-install-help" class="nap-install-help" role="status" aria-live="polite" hidden></p>
+  </div>
+  <button type="button" id="nappag-install-button" class="nap-install-action">Install app</button>
+  <button type="button" id="nappag-install-close" class="nap-install-close" aria-label="Dismiss installation notification">×</button>
+</section>
+<script>
+(function(){
+  "use strict";
+  var promptEvent=null, installed=false, dismissed=false, installing=false;
+  var banner=document.getElementById("nappag-desktop-install");
+  var button=document.getElementById("nappag-install-button");
+  var close=document.getElementById("nappag-install-close");
+  var help=document.getElementById("nappag-install-help");
+  var mode=window.matchMedia("(display-mode: standalone)");
+  var ua=navigator.userAgent||"";
+  var mobile=navigator.userAgentData?navigator.userAgentData.mobile:/Android|iPhone|iPod|iPad|Mobile/i.test(ua);
+  if(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)mobile=true;
+  try{dismissed=sessionStorage.getItem("nappag-desktop-install-dismissed")==="1";}catch(e){}
+  function standalone(){return installed||navigator.standalone===true||mode.matches;}
+  function paint(){
+    banner.hidden=mobile||dismissed||standalone();
+    button.disabled=installing;
+    button.textContent=installing?"Opening…":"Install app";
+  }
+  function notify(){paint();window.dispatchEvent(new Event("nappag-install-state"));}
+  function instructions(){
+    if(/Edg\//.test(ua))return "In Edge, open Settings and more (⋯) → Apps → Install this site as an app.";
+    if(/Chrome\//.test(ua)&&!/Edg\//.test(ua))return "In Chrome, use the install icon in the address bar, or open the browser menu and look for Install page as app.";
+    if(/Safari\//.test(ua)&&!/Chrome\//.test(ua))return "On supported macOS versions, choose File → Add to Dock in Safari.";
+    return "If your browser supports web apps, install NAPPAG from its browser menu. Chrome or Edge are recommended.";
+  }
+  async function install(){
+    if(standalone()||installing)return;
+    if(!promptEvent){
+      help.hidden=false;help.textContent=instructions();paint();return;
+    }
+    var ev=promptEvent;promptEvent=null;installing=true;help.hidden=true;paint();
+    try{
+      await ev.prompt();
+      var choice=await ev.userChoice;
+      if(choice&&choice.outcome==="accepted"){installed=true;}
+      else{help.textContent="Installation cancelled. You can install from your browser menu later.";help.hidden=false;}
+    }catch(e){help.textContent=instructions();help.hidden=false;}
+    finally{installing=false;notify();}
+  }
+  window.addEventListener("beforeinstallprompt",function(e){
+    e.preventDefault();promptEvent=e;help.hidden=true;notify();
+  });
+  window.addEventListener("appinstalled",function(){installed=true;promptEvent=null;notify();});
+  if(mode.addEventListener)mode.addEventListener("change",notify);
+  else if(mode.addListener)mode.addListener(notify);
+  button.addEventListener("click",install);
+  close.addEventListener("click",function(){
+    dismissed=true;try{sessionStorage.setItem("nappag-desktop-install-dismissed","1");}catch(e){}paint();
+  });
+  window.NappagInstall=Object.freeze({
+    available:function(){return !!promptEvent&&!standalone();},
+    install:install
+  });
+  paint();
+  // A real same-origin service worker is used; no Blob URL or cached personal data.
+  if("serviceWorker" in navigator&&window.isSecureContext){
+    window.addEventListener("load",function(){
+      navigator.serviceWorker.register("./nappag-sw.js",{scope:"./"}).catch(function(){});
+    });
+  }
+})();
+</script>
+
+<div id="app">
   <div style="
     min-height:100dvh;
     display:flex;
@@ -633,129 +724,17 @@ function isIosBrowser() {
   return isAppleDevice && !isStandalone && !iosBannerDismissed;
 }
 
-function createAppIconDataUrl(size = 192) {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext("2d");
-  if (!ctx) return "";
-  const pad = Math.round(size * 0.12);
-  const box = size - pad * 2;
-  const rad = Math.round(size * 0.11);
-
-  ctx.fillStyle = "#B91C1C";
-  ctx.beginPath();
-  ctx.roundRect(pad, pad, box, box, rad);
-  ctx.fill();
-
-  ctx.fillStyle = "#FFFFFF";
-  const eyeY = Math.round(size * 0.42);
-  const eyeR = Math.max(4, Math.round(size * 0.07));
-  ctx.beginPath();
-  ctx.arc(Math.round(size * 0.375), eyeY, eyeR, 0, Math.PI * 2);
-  ctx.arc(Math.round(size * 0.625), eyeY, eyeR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "#FFFFFF";
-  ctx.lineWidth = Math.max(4, Math.round(size * 0.07));
-  ctx.lineCap = "round";
-  const mouthY = Math.round(size * 0.65);
-  ctx.beginPath();
-  ctx.moveTo(Math.round(size * 0.34), mouthY);
-  ctx.lineTo(Math.round(size * 0.66), mouthY);
-  ctx.stroke();
-
-  return c.toDataURL("image/png");
-}
-
-function setupPwa() {
-  try {
-    const icon192 = createAppIconDataUrl(192);
-    const icon512 = createAppIconDataUrl(512);
-    if (icon192) {
-      const appleLink = document.getElementById("appleIconLink");
-      if (appleLink) appleLink.href = icon192;
-    }
-    const manifest = {
-      name: "NAPPAG",
-      short_name: "NAPPAG",
-      start_url: "./",
-      scope: "./",
-      display: "standalone",
-      background_color: "#F7F5F0",
-      theme_color: "#B91C1C",
-      orientation: "portrait-primary",
-      icons: [
-        icon192 ? { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" } : null,
-        icon512 ? { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" } : null
-      ].filter(Boolean)
-    };
-    const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-    const mUrl = URL.createObjectURL(blob);
-    const mLink = document.createElement("link");
-    mLink.rel = "manifest";
-    mLink.href = mUrl;
-    document.head.append(mLink);
-  } catch (e) {}
-
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-    const swCode = `
-      const CACHE_NAME = "nappag-pwa-v1";
-      self.addEventListener("install", event => {
-        event.waitUntil(
-          caches.open(CACHE_NAME).then(cache => cache.addAll(["./"]).catch(() => {}))
-        );
-        self.skipWaiting();
-      });
-      self.addEventListener("activate", event => {
-        event.waitUntil(
-          caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
-        );
-        self.clients.claim();
-      });
-      self.addEventListener("fetch", event => {
-        if (event.request.method !== "GET") return;
-        const url = new URL(event.request.url);
-        if (url.origin !== location.origin) return;
-        event.respondWith(
-          fetch(event.request).then(res => {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(event.request, copy)).catch(() => {});
-            return res;
-          }).catch(() => caches.match(event.request))
-        );
-      });
-    `;
-    const swBlob = new Blob([swCode], { type: "application/javascript" });
-    const swUrl = URL.createObjectURL(swBlob);
-    navigator.serviceWorker.register(swUrl).catch(() => {});
+// Static PWA manifest and service worker are initialized by the desktop install banner.
+canInstallPwa = window.NappagInstall?.available() === true;
+window.addEventListener("nappag-install-state", () => {
+  const next = window.NappagInstall?.available() === true;
+  if (canInstallPwa !== next) {
+    canInstallPwa = next;
+    if (S.u) render(true);
   }
-}
-
-setupPwa();
-
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  canInstallPwa = true;
-  if (S.u) render(true);
 });
-
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  canInstallPwa = false;
-  if (S.u) render(true);
-});
-
 async function triggerPwaInstall() {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  try {
-    await deferredInstallPrompt.userChoice;
-  } catch (e) {}
-  deferredInstallPrompt = null;
-  canInstallPwa = false;
-  if (S.u) render(true);
+  await window.NappagInstall?.install();
 }
 
 function iosInstallBanner() {
@@ -8129,14 +8108,41 @@ const field=(label,input)=>el("label",{class:"nd-field"},el("span",{},label),inp
 const textInput=(placeholder,max=80)=>el("input",{type:"text",placeholder,maxlength:String(max)});
 const choose=(values,current)=>{const s=el("select",{},values.map(([v,n])=>el("option",{value:v},n)));s.value=values.some(([v])=>v===current)?current:values[0][0];return s;};
 const status=()=>el("p",{class:"msg",role:"status","aria-live":"polite"});
-const friendly=e=>String(e?.code||"").includes("resource-exhausted")?"Firebase quota reached. Try again after the quota resets.":(e?.message||String(e));
+const friendly=e=>String(e?.code||"").includes("resource-exhausted")?"Firebase quota reached. Try again after the quota resets.":String(e?.code||"").includes("permission-denied")?"Missing or insufficient permissions. Run Access Check in Discover.":(e?.message||String(e));
 const box=(...kids)=>el("section",{class:"nd-card"},...kids);
 const row=(...kids)=>el("div",{class:"nd-row"},...kids);
 const imgOK=s=>typeof s==="string"&&s.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
 const dateMillis=t=>t?.toMillis?.()||Number(t)||0;
 const safeMusic=s=>typeof s==="string"&&s.length<=300&&/^https:\/\/(open\.spotify\.com|music\.apple\.com|music\.youtube\.com|www\.youtube\.com|youtu\.be|soundcloud\.com|www\.soundcloud\.com)\/[^\s]+$/.test(s);
 const show=(node,msg)=>{node.textContent=msg||"";};
-const doAction=async(b,notice,fn)=>{if(!activeUser()||b.disabled)return;b.disabled=true;show(notice,"Working…");try{await fn();if(notice.isConnected)show(notice,"Done.");}catch(e){show(notice,friendly(e));}finally{b.disabled=false;}};
+let lastAccessResult="",accessCheckedAt=0;
+async function accessCheck(force=false){
+ const actor=auth.currentUser;
+ if(!actor||actor.isAnonymous)return "Sign in with a registered account.";
+ if(!force&&Date.now()-accessCheckedAt<60000&&lastAccessResult)return lastAccessResult;
+ let result;
+ try{
+  await fs().getDocFromServer(doc(db,"na_discover_diagnostics","rules_v2_20270101"));
+ }catch(e){
+  result=String(e?.code||"").includes("permission-denied")?"RULES MARKER DENIED: Check that Permissions V2 is published in project nappag-4c9c8, database (default). If it is, check Firebase Authentication and App Check configuration.":"RULES CHECK FAILED: "+friendly(e);
+  accessCheckedAt=Date.now();lastAccessResult=result;return result;
+ }
+ try{
+  const prof=await fs().getDocFromServer(doc(db,"users",actor.uid));
+  if(!prof.exists())result="PROFILE MISSING: Complete your NAPPAG profile.";
+  else if(prof.data().banned===true&&actor.uid!=="dmEpLOArR6dMrU8JJDx2Wogk2LH2")result="ACCOUNT SUSPENDED: Contact a moderator.";
+  else if(prof.data().role==="guest")result="GUEST PROFILE: Sign in with a registered account.";
+  else{
+   await fs().getDocFromServer(doc(db,"na_discover_diagnostics","member_v2_20270101"));
+   result="ACCESS OK: Permissions V2 rules are live and your account can use Discover. If an action is denied, its operation data must still be checked.";
+  }
+ }catch(e){result=String(e?.code||"").includes("permission-denied")?"ACCOUNT CHECK DENIED: The V2 rules marker works, but this account/profile cannot access member features.":"ACCOUNT CHECK FAILED: "+friendly(e);}
+ if(auth.currentUser?.uid===actor.uid){accessCheckedAt=Date.now();lastAccessResult=result;}return result;
+}
+const doAction=async(b,notice,fn)=>{if(!activeUser()||b.disabled)return;b.disabled=true;show(notice,"Working…");try{await fn();if(notice.isConnected)show(notice,"Done.");}catch(e){
+  show(notice,friendly(e));
+  if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(notice.isConnected)show(notice,String(b.textContent||"Action")+": "+friendly(e)+" "+result);}
+ }finally{b.disabled=false;}};
 const style=el("style",{},`
 .nd-overlay{position:fixed;inset:0;z-index:90000;background:#0008;padding:12px;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
 .nd-window{width:min(960px,100%);max-height:94dvh;overflow:auto;overscroll-behavior:contain;background:var(--box,#fff);color:var(--ink,#222);border:1px solid var(--line,#aaa);border-radius:12px;padding:15px;box-sizing:border-box}
@@ -8176,12 +8182,15 @@ function profileControls(){
  const values=()=>({bg:bg.value,font:font.value,color:color.value,motion:motion.value});
  function paint(){preview.replaceChildren(studioLook(id,values()));const f=NAPPAG_FACE_CATALOG.find(f=>f.id===mood.value);moodPreview.replaceChildren(...(f?[el("img",{class:"nd-preview",src:f.src,alt:f.en})]:[]));}
  [mood,bg,font,color,motion].forEach(x=>x.addEventListener("change",paint));paint();
+ const check=button("Access Check",()=>open("access"));
  const save=button("Save profile studio",()=>doAction(save,note,async()=>{
    const link=music.value.trim();if(link&&!safeMusic(link))throw Error("Use an HTTPS Spotify, Apple Music, YouTube or SoundCloud link.");
-   await updateDoc(doc(db,"users",id),{naMood:mood.value,naStudio:values(),naMusic:link});
+   const patch={naMood:mood.value,naStudio:values(),naMusic:link};
+   await updateDoc(doc(db,"users",id),patch);
+   if(uid()===id&&U[id])Object.assign(U[id],patch);
    showToast("Profile customization saved.");
  }),"btn pri");
- return box(el("h3",{},"Profile Studio"),preview,field("Profile background",bg),field("Display font",font),field("Name color",color),field("Animation",motion),field("NaMood",mood),moodPreview,field("NaMusic link",music),el("p",{class:"note"},"Music links open externally; nothing plays automatically. Your existing banner and purchased cosmetics are retained."),save,note);
+ return box(el("h3",{},"Profile Studio"),preview,field("Profile background",bg),field("Display font",font),field("Name color",color),field("Animation",motion),field("NaMood",mood),moodPreview,field("NaMusic link",music),el("p",{class:"note"},"Music links open externally; nothing plays automatically. Your existing banner and purchased cosmetics are retained."),row(save,check),note);
 }
 const profilePrev=profileView;
 profileView=function(main){profilePrev(main);const id=S.arg||uid();if(!U[id])return;const card=main.querySelector(".card.w")||main;
@@ -8209,7 +8218,7 @@ function pollView(id,p,col){
  pdef.options.forEach((v,i)=>{
    const pct=total?Math.round(100*counts[i]/total):0,b=button("",async()=>{
      if(!activeUser()||b.disabled)return;if(votes[uid()]===i){show(note,"You already voted for this option.");return;}b.disabled=true;
-     try{await updateDoc(doc(db,col,id),new (fs().FieldPath)("naVotes",uid()),i);show(note,"Vote saved.");}catch(e){show(note,friendly(e));}finally{b.disabled=false;}
+     try{await updateDoc(doc(db,col,id),new (fs().FieldPath)("naVotes",uid()),i);show(note,"Vote saved.");}catch(e){show(note,friendly(e));if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(note.isConnected)show(note,friendly(e)+" "+result);}}finally{b.disabled=false;}
    });
    b.setAttribute("aria-pressed",String(votes[uid()]===i));
    b.append(el("div",{class:"nd-poll-fill",style:"width:"+pct+"%"}),el("span",{},v+" — "+pct+"% ("+counts[i]+")"));
@@ -8222,12 +8231,12 @@ let overlay=null,content=null,tabs=null,owner="",generation=0,tabName="",recentC
 const alive=(g)=>overlay&&owner===uid()&&activeUser()&&g===generation;
 function close(){generation++;clearInterval(storyTimer);storyTimer=null;overlay?.remove();overlay=null;content=null;tabs=null;owner="";recentCache=null;}
 window.__napCloseDiscover=close;
-const sections=[["wars","Clan Wars"],["market","NaMarket"],["mood","NaMood"],["trending","NaTrending"],["stories","NaStories"],["studio","Profile Studio"],["world","NaWorld"],["achievements","Achievements"],["music","NaMusic"],["poll","NaPoll"]];
+const sections=[["wars","Clan Wars"],["market","NaMarket"],["mood","NaMood"],["trending","NaTrending"],["stories","NaStories"],["studio","Profile Studio"],["world","NaWorld"],["achievements","Achievements"],["music","NaMusic"],["poll","NaPoll"],["access","Access Check"]];
 function open(selected="trending"){
  if(!activeUser())return;
  if(overlay){switchTab(selected);return;}
  owner=uid();tabs=el("nav",{class:"nd-tabs","aria-label":"Discover sections"});content=el("main",{});
- const title=row(el("h2",{style:"margin:0;flex:1"},"NAPPAG Discover"),button("Close",close));
+ const title=row(el("h2",{style:"margin:0;flex:1"},"NAPPAG Discover V2"),button("Close",close));
  overlay=el("div",{class:"nd-overlay"},el("section",{class:"nd-window",role:"dialog","aria-modal":"true","aria-label":"NAPPAG Discover"},title,tabs,content));
  document.body.append(overlay);switchTab(selected);
 }
@@ -8245,8 +8254,9 @@ function switchTab(name){
    else if(name==="achievements")area.append(achPanel(uid(),true));
    else if(["mood","studio","music"].includes(name))area.append(profileControls());
    else if(name==="poll"){area.append(box(el("p",{},"Open a country or General feed and expand Add a poll on a new post. Poll options are counted in real time."),button("Go to feed",()=>{close();go("feed");},"btn pri")));}
+   else if(name==="access"){const info=status(),check=button("Run access check",async()=>{if(check.disabled)return;check.disabled=true;show(info,"Checking published rules and account…");try{show(info,await accessCheck(true));}finally{check.disabled=false;}},"btn pri");area.append(box(el("h3",{},"Firebase access check"),el("p",{class:"note"},"Expected project: nappag-4c9c8 • database: (default) • Permissions V2. This check does not modify data."),check,info));void check.click();}
  }catch(e){area.append(el("p",{class:"msg"},friendly(e)));return;}
- Promise.resolve(work).catch(e=>{if(alive(g))area.append(el("p",{class:"msg"},friendly(e)));});
+ Promise.resolve(work).catch(async e=>{if(!alive(g))return;const info=el("p",{class:"msg"},friendly(e));area.append(info);if(String(e?.code||"").includes("permission-denied")){const result=await accessCheck();if(alive(g))show(info,friendly(e)+" "+result);}});
 }
 const renderPrev=render;
 render=function(soft){
@@ -8256,7 +8266,7 @@ render=function(soft){
  if(nav&&!nav.querySelector(".nd-nav")){const b=button("Discover",()=>open());b.classList.add("nd-nav");nav.insertBefore(b,nav.querySelector(".sp")||null);}
 };
 window.addEventListener("pagehide",close);
-onAuthStateChanged(auth,u=>{if(overlay&&(!u||u.uid!==owner||u.isAnonymous))close();});
+onAuthStateChanged(auth,u=>{accessCheckedAt=0;lastAccessResult="";if(overlay&&(!u||u.uid!==owner||u.isAnonymous))close();});
 // ===== Clan Wars: one verified clan-post mission per member in each rolling seven-day period.
 async function wars(area,g){
  const own=Object.entries(C||{}).filter(([,c])=>c.members?.includes(uid()));
@@ -8348,19 +8358,34 @@ async function stories(area,g){
      if(f.size>480000)throw Error("Choose a short video under 480 KB.");
      type="video";media=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(f);});
    }else throw Error("Unsupported media.");
-   await setDoc(doc(db,"na_stories",uid()),{uid:uid(),type,media,caption:caption.value.trim(),t:stamp(),expires:fs().Timestamp.fromMillis(Date.now()+day)});
+   const actor=uid(),expires=fs().Timestamp.fromMillis(Date.now()+day),batch=fs().writeBatch(db);
+   batch.set(doc(db,"na_stories",actor),{uid:actor,type,media,caption:caption.value.trim(),t:stamp(),expires});
+   batch.set(doc(db,"na_story_index",actor),{uid:actor,t:stamp(),expires});
+   await batch.commit();
    if(alive(g))switchTab("stories");
  }),"btn pri");
- const del=button("Delete my story",()=>doAction(del,note,async()=>{await deleteDoc(doc(db,"na_stories",uid()));if(alive(g))switchTab("stories");}));
+ const deleteStory=async actor=>{const batch=fs().writeBatch(db);batch.delete(doc(db,"na_stories",actor));batch.delete(doc(db,"na_story_index",actor));await batch.commit();};
+ const del=button("Delete my story",()=>doAction(del,note,async()=>{await deleteStory(uid());if(alive(g))switchTab("stories");}));
  const list=el("div",{class:"nd-grid"});area.append(box(field("Caption",caption),field("Photo or short video (max 480 KB video)",file),row(publish,del),note),list);
- const threshold=fs().Timestamp.fromMillis(Date.now()+30000);
- const snap=await fs().getDocs(query(collection(db,"na_stories"),where("expires",">",threshold),orderBy("expires","asc"),limit(30)));
+ const threshold=fs().Timestamp.fromMillis(Date.now()-day);
+ const index=await fs().getDocs(query(collection(db,"na_story_index"),where("t",">",threshold),orderBy("t","desc"),limit(30)));
  if(!alive(g))return;
- for(const d of snap.docs){
-   const x=d.data(),expires=dateMillis(x.expires);if(expires<=Date.now())continue;
+ const results=await Promise.allSettled(index.docs.map(d=>fs().getDocFromServer(doc(db,"na_stories",d.id))));
+ // Try a time-bounded legacy read only when no index entries exist.
+ // A denied legacy query never prevents the indexed V2 stories from loading.
+ if(index.empty){
+   try{
+     const legacy=await fs().getDocs(query(collection(db,"na_stories"),where("t",">",fs().Timestamp.fromMillis(Date.now()-day+30000)),orderBy("t","desc"),limit(30)));
+     for(const d of legacy.docs)results.push({status:"fulfilled",value:d});
+   }catch(e){if(!String(e?.code||"").includes("permission-denied"))throw e;}
+ }
+ if(!alive(g))return;
+ for(const result of results){
+   if(result.status!=="fulfilled"||!result.value.exists())continue;const d=result.value;
+   const x=d.data(),expires=dateMillis(x.t)+day;if(expires<=Date.now())continue;
    const media=x.type==="image"&&/^data:image\/jpeg;base64,/.test(x.media)?el("img",{class:"nd-storymedia",src:x.media,alt:x.caption||"Story",loading:"lazy"}):x.type==="video"&&/^data:video\/(mp4|webm|ogg);base64,/.test(x.media)?el("video",{class:"nd-storymedia",src:x.media,controls:"",preload:"none",playsinline:""}):null;
    if(!media)continue;const info=status(),card=box(row(ulink(x.uid)),media,el("p",{},x.caption||""),el("p",{class:"note"},"Expires "+new Date(expires).toLocaleString()),info);card.dataset.expires=String(expires);
-   if(isCurrentAdmin()||x.uid===uid()){const b=button("Delete story",()=>doAction(b,info,async()=>{await deleteDoc(d.ref);card.remove();}));card.append(b);}
+   if(isCurrentAdmin()||x.uid===uid()){const b=button("Delete story",()=>doAction(b,info,async()=>{await deleteStory(d.id);card.remove();}));card.append(b);}
    list.append(card);
  }
  if(!list.childNodes.length)list.append("No active stories.");
